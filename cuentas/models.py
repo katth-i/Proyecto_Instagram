@@ -2,6 +2,36 @@ from django.db import models
 from django.contrib.auth.models import User
 
 from django.conf import settings
+from django.core.files.storage import default_storage
+from django.utils import timezone
+from datetime import timedelta
+
+
+def almacenamiento_videos():
+    """Los videos necesitan un almacenamiento especial en Cloudinary (tipo 'video')."""
+    if getattr(settings, 'USAR_CLOUDINARY', False):
+        from cloudinary_storage.storage import VideoMediaCloudinaryStorage
+        return VideoMediaCloudinaryStorage()
+    return default_storage
+
+
+def _url_video(campo):
+    """URL del video; en Cloudinary se pide en .mp4 para que se vea en todos los navegadores."""
+    url = campo.url
+    if 'res.cloudinary.com' in url:
+        url = url.rsplit('.', 1)[0] + '.mp4'
+    return url
+
+
+def _miniatura_video(campo):
+    """En Cloudinary, cambiar la extensión del video a .jpg da una imagen de portada."""
+    url = campo.url
+    if 'res.cloudinary.com' in url:
+        return url.rsplit('.', 1)[0] + '.jpg'
+    return ''
+
+
+HORAS_TEMPORALES = 24   # historias y notas duran 24 horas
 
 class Perfil(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
@@ -14,6 +44,9 @@ class Perfil(models.Model):
     bio = models.TextField(max_length=150, blank=True, verbose_name="Biografía")
     # Última vez que cambió su nombre de usuario (solo se permite cada 7 días)
     username_cambiado_el = models.DateTimeField(null=True, blank=True)
+    # Apariencia elegida en Configuración
+    TEMAS = [('auto', 'Automático (como el dispositivo)'), ('claro', 'Claro'), ('oscuro', 'Oscuro')]
+    tema = models.CharField(max_length=10, choices=TEMAS, default='auto')
 
     def __str__(self):
         return self.user.username
@@ -23,7 +56,14 @@ class Publicacion(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     
     # Campo para subir la imagen (se guardará en una carpeta llamada 'publicaciones/')
-    imagen = models.ImageField(upload_to='publicaciones/')
+    imagen = models.ImageField(upload_to='publicaciones/', blank=True, null=True)
+
+    # O un video (en lugar de imagen). Si es_reel, también aparece en la sección Reels
+    video = models.FileField(upload_to='videos/', storage=almacenamiento_videos, blank=True, null=True)
+    es_reel = models.BooleanField(default=False)
+
+    # Personas etiquetadas en la publicación
+    etiquetados = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='etiquetado_en')
     
     # Descripción o pie de foto opcional
     descripcion = models.TextField(blank=True, null=True)
@@ -38,6 +78,29 @@ class Publicacion(models.Model):
         return f"{self.user.username} - {self.creado_el.strftime('%d/%m/%Y')}" 
 
     likes = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='likes_publicaciones')
+
+    @property
+    def es_video(self):
+        return bool(self.video)
+
+    @property
+    def video_url(self):
+        return _url_video(self.video) if self.video else ''
+
+    @property
+    def miniatura_url(self):
+        """Imagen para mostrar en cuadrículas y miniaturas (la portada si es video)."""
+        if self.imagen:
+            return self.imagen.url
+        if self.video:
+            return _miniatura_video(self.video)
+        return ''
+
+    def borrar_archivos(self):
+        if self.imagen:
+            self.imagen.delete(save=False)
+        if self.video:
+            self.video.delete(save=False)
 
     def total_likes(self):
         return self.likes.count()
@@ -146,3 +209,83 @@ class Silenciado(models.Model):
 
     def __str__(self):
         return f"{self.user.username} silenció a {self.silenciado.username}"
+
+
+
+# ======================= HISTORIAS (24 horas) =======================
+
+class HistoriaQuerySet(models.QuerySet):
+    def activas(self):
+        return self.filter(creado_el__gte=timezone.now() - timedelta(hours=HORAS_TEMPORALES))
+
+    def visibles_para(self, usuario):
+        """Las de 'solo mejores amigos' solo las ve el autor y quienes están en su lista."""
+        return self.filter(
+            models.Q(solo_mejores_amigos=False)
+            | models.Q(user=usuario)
+            | models.Q(user__mejores_amigos__amigo=usuario)
+        ).distinct()
+
+
+class Historia(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='historias')
+    imagen = models.ImageField(upload_to='historias/', blank=True, null=True)
+    video = models.FileField(upload_to='historias_videos/', storage=almacenamiento_videos, blank=True, null=True)
+    texto = models.CharField(max_length=120, blank=True)
+    solo_mejores_amigos = models.BooleanField(default=False)
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    objects = HistoriaQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['creado_el']
+
+    @property
+    def es_video(self):
+        return bool(self.video)
+
+    @property
+    def video_url(self):
+        return _url_video(self.video) if self.video else ''
+
+    @property
+    def expira_el(self):
+        return self.creado_el + timedelta(hours=HORAS_TEMPORALES)
+
+    def borrar_archivos(self):
+        if self.imagen:
+            self.imagen.delete(save=False)
+        if self.video:
+            self.video.delete(save=False)
+
+    def __str__(self):
+        return f"Historia de {self.user.username} ({self.creado_el:%d/%m %H:%M})"
+
+
+class HistoriaVista(models.Model):
+    """Quién vio cada historia (para el anillo gris y la lista de vistas)."""
+    historia = models.ForeignKey(Historia, on_delete=models.CASCADE, related_name='vistas')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='historias_vistas')
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['historia', 'user'], name='historia_vista_unica')]
+
+
+# ======================= NOTAS (texto de 24 horas) =======================
+
+class NotaQuerySet(models.QuerySet):
+    def activas(self):
+        return self.filter(creado_el__gte=timezone.now() - timedelta(hours=HORAS_TEMPORALES))
+
+
+class Nota(models.Model):
+    """Mensaje corto público que dura 24 horas (como las notas de Instagram)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notas')
+    texto = models.CharField(max_length=60)
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    objects = NotaQuerySet.as_manager()
+
+    def __str__(self):
+        return f"{self.user.username}: {self.texto}"

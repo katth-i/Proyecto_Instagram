@@ -1,8 +1,11 @@
+from django import forms
 from django.shortcuts import get_object_or_404, render, redirect
-from django.http import JsonResponse
+from django.http import JsonResponse, FileResponse, Http404
 from django.urls import reverse
 from django.views.decorators.http import require_POST
-from django.contrib.auth import login, authenticate
+from django.contrib.auth import login, authenticate, update_session_auth_hash
+from django.contrib.auth import views as auth_views
+from django.urls import reverse_lazy
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
@@ -12,7 +15,8 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 from .forms import RegistroForm, PublicacionForm, UsuarioEditForm, PerfilEditForm
-from .models import Publicacion, Comentario, Notificacion, Perfil, Seguimiento, Guardado, Reporte, MejorAmigo, Silenciado
+from .imagenes import procesar_imagen, es_video, validar_video
+from .models import Publicacion, Comentario, Notificacion, Perfil, Seguimiento, Guardado, Reporte, MejorAmigo, Silenciado, Historia, HistoriaVista, Nota
 
 
 def _es_ajax(request):
@@ -29,6 +33,16 @@ def _comentario_json(c):
         'hace': timesince(c.creado_el).split(',')[0],
         'perfil': reverse('perfil', args=[c.user.username]),
     }
+
+
+def _notificar_menciones(texto, actor, publicacion, ya_notificados=()):
+    """Avisa a las personas mencionadas con @usuario en una descripción o comentario."""
+    import re
+    nombres = {n.lower() for n in re.findall(r'@([A-Za-z0-9._]+)', texto or '')}
+    for nombre in nombres:
+        usuario = User.objects.filter(username__iexact=nombre).first()
+        if usuario and usuario != actor and usuario not in ya_notificados:
+            Notificacion.objects.create(user=usuario, actor=actor, tipo='mencion', publicacion=publicacion)
 
 
 def _volver(request, por_defecto):
@@ -103,6 +117,8 @@ def inicio(request):
                      .exclude(user__silenciado_por__user=request.user)
                      .order_by('-id'))
     return render(request, 'cuentas/inicio.html', {
+        'barra': _barra_historias(request.user),
+        'mi_nota': Nota.objects.activas().filter(user=request.user).first(),
         'publicaciones': publicaciones,
         'mis_guardados': set(request.user.guardados.values_list('publicacion_id', flat=True)),
     })
@@ -112,15 +128,23 @@ def inicio(request):
 @login_required
 def crear_publicacion(request):
     if request.method == 'POST':
-        form = PublicacionForm(request.POST, request.FILES)
+        form = PublicacionForm(request.POST, request.FILES, autor=request.user)
         if form.is_valid():
             publicacion = form.save(commit=False)
-            publicacion.user = request.user  # Asignamos la foto al usuario actual
-            publicacion.save()  
-            return redirect('inicio')  
+            publicacion.user = request.user
+            publicacion.save()
+            etiquetados = form.cleaned_data.get('etiquetar', [])
+            publicacion.etiquetados.set(etiquetados)
+            # Avisar a los etiquetados y a los mencionados con @ en la descripción
+            for persona in etiquetados:
+                Notificacion.objects.create(user=persona, actor=request.user, tipo='etiqueta', publicacion=publicacion)
+            _notificar_menciones(publicacion.descripcion, request.user, publicacion, ya_notificados=etiquetados)
+            return redirect('reels' if publicacion.es_reel else 'inicio')
     else:
-        form = PublicacionForm()
-    return render(request, 'cuentas/crear.html', {'form': form})
+        form = PublicacionForm(autor=request.user)
+    sugerencias = (User.objects.filter(seguidores__seguidor=request.user)
+                   .values_list('username', flat=True).order_by('username')[:100])
+    return render(request, 'cuentas/crear.html', {'form': form, 'sugerencias': sugerencias})
 
 
 @never_cache
@@ -143,6 +167,7 @@ def agregar_comentario(request, publicacion_id):
                     tipo='comentario',
                     publicacion=publicacion
                 )
+            _notificar_menciones(texto, request.user, publicacion, ya_notificados=[publicacion.user])
             if _es_ajax(request):
                 return JsonResponse({
                     'ok': True,
@@ -215,12 +240,27 @@ def ver_perfil(request, username):
     # Las publicaciones ocultas por moderación solo las ve su autor
     if request.user != usuario:
         publicaciones = publicaciones.filter(oculta=False)
+    num_publicaciones = publicaciones.count()
+
+    # Pestañas: publicaciones / reels / etiquetadas
+    pestana = request.GET.get('tab', 'publicaciones')
+    if pestana == 'reels':
+        publicaciones = publicaciones.filter(es_reel=True)
+    elif pestana == 'etiquetadas':
+        publicaciones = (Publicacion.objects.filter(etiquetados=usuario, oculta=False)
+                         .annotate(num_likes=Count('likes', distinct=True),
+                                   num_comentarios=Count('comentarios', distinct=True))
+                         .order_by('-creado_el'))
+    else:
+        pestana = 'publicaciones'
 
     contexto = {
         'usuario_perfil': usuario,
         'perfil': perfil,
         'publicaciones': publicaciones,
         'es_mi_perfil': request.user == usuario,
+        'pestana': pestana,
+        'num_publicaciones': num_publicaciones,
         'num_seguidores': usuario.seguidores.count(),
         'num_seguidos': usuario.siguiendo.count(),
         # ¿Yo lo sigo? ¿Él me sigue? (si ambos: son amigos)
@@ -229,6 +269,8 @@ def ver_perfil(request, username):
         'es_mejor_amigo': MejorAmigo.objects.filter(user=request.user, amigo=usuario).exists(),
         'esta_silenciado': Silenciado.objects.filter(user=request.user, silenciado=usuario).exists(),
         'num_mejores_amigos': request.user.mejores_amigos.count() if request.user == usuario else 0,
+        'tiene_historia': Historia.objects.activas().visibles_para(request.user).filter(user=usuario).exists(),
+        'nota': Nota.objects.activas().filter(user=usuario).order_by('-creado_el').first(),
     }
     return render(request, 'cuentas/perfil.html', contexto)
 
@@ -378,7 +420,7 @@ def ver_publicacion(request, publicacion_id):
 def eliminar_publicacion(request, publicacion_id):
     """Solo el dueño puede eliminar su publicación."""
     publicacion = get_object_or_404(Publicacion, id=publicacion_id, user=request.user)
-    publicacion.imagen.delete(save=False)  # borra también el archivo (local o Cloudinary)
+    publicacion.borrar_archivos()  # borra también la imagen o el video (local o Cloudinary)
     publicacion.delete()
     messages.success(request, 'Publicación eliminada.')
     return redirect('perfil', username=request.user.username)
@@ -399,6 +441,8 @@ def estado_notificaciones(request):
         'like': 'le dio me gusta a tu publicación ❤️',
         'comentario': 'comentó en tu publicación 💬',
         'seguir': 'comenzó a seguirte 👤',
+        'etiqueta': 'te etiquetó en una publicación 🏷️',
+        'mencion': 'te mencionó en una publicación 💬',
     }
     nuevas = []
     if desde:  # la primera vez solo se toma el último id, sin mostrar avisos viejos
@@ -554,7 +598,7 @@ def moderar_publicacion(request, publicacion_id):
     accion = request.POST.get('accion')
     pendientes = publicacion.reportes.filter(estado='pendiente')
     if accion == 'eliminar':
-        publicacion.imagen.delete(save=False)
+        publicacion.borrar_archivos()
         publicacion.delete()   # sus reportes se borran con ella
         messages.success(request, 'Publicación eliminada.')
     elif accion == 'ocultar':
@@ -621,3 +665,253 @@ def mejores_amigos(request):
                    .exclude(mejor_amigo_de__user=request.user)
                    .select_related('perfil').order_by('username')[:30])
     return render(request, 'cuentas/mejores_amigos.html', {'lista': lista, 'sugerencias': sugerencias})
+
+
+
+# ======================= DESCARGAR =======================
+
+@login_required
+def descargar_publicacion(request, publicacion_id):
+    """Descarga la imagen o el video de una publicación."""
+    publicacion = get_object_or_404(Publicacion, id=publicacion_id)
+    if publicacion.oculta and publicacion.user != request.user and not request.user.is_staff:
+        raise Http404
+    archivo = publicacion.video or publicacion.imagen
+    if not archivo:
+        raise Http404
+    url = archivo.url
+    if 'res.cloudinary.com' in url and '/upload/' in url:
+        # Cloudinary entrega el archivo como descarga si se agrega fl_attachment
+        return redirect(url.replace('/upload/', '/upload/fl_attachment/', 1))
+    nombre = f"fotitos_{publicacion.user.username}_{publicacion.id}.{archivo.name.rsplit('.', 1)[-1]}"
+    return FileResponse(archivo.open('rb'), as_attachment=True, filename=nombre)
+
+
+# ======================= TU ACTIVIDAD (historial) =======================
+
+@never_cache
+@login_required
+def actividad(request, seccion='likes'):
+    """Historial de mis 'me gusta' y mis comentarios."""
+    if seccion == 'comentarios':
+        comentarios = (Comentario.objects.filter(user=request.user)
+                       .select_related('publicacion', 'publicacion__user')
+                       .order_by('-creado_el')[:200])
+        return render(request, 'cuentas/actividad.html', {'seccion': 'comentarios', 'comentarios': comentarios})
+    publicaciones = (request.user.likes_publicaciones.filter(oculta=False)
+                     .select_related('user').order_by('-id')[:200])
+    return render(request, 'cuentas/actividad.html', {'seccion': 'likes', 'publicaciones': publicaciones})
+
+
+@login_required
+@require_POST
+def eliminar_comentario(request, comentario_id):
+    """Borra un comentario: lo puede hacer quien lo escribió, el dueño de la publicación o un moderador."""
+    comentario = get_object_or_404(Comentario.objects.select_related('publicacion'), id=comentario_id)
+    if request.user not in (comentario.user, comentario.publicacion.user) and not request.user.is_staff:
+        if _es_ajax(request):
+            return JsonResponse({'ok': False}, status=403)
+        raise Http404
+    publicacion = comentario.publicacion
+    comentario.delete()
+    if _es_ajax(request):
+        return JsonResponse({'ok': True, 'num_comentarios': publicacion.comentarios.count()})
+    messages.success(request, 'Comentario eliminado.')
+    return _volver(request, reverse('actividad_comentarios'))
+
+
+# ======================= CONFIGURACIÓN =======================
+
+@never_cache
+@login_required
+def configuracion(request):
+    perfil, _ = Perfil.objects.get_or_create(user=request.user)
+    if request.method == 'POST' and request.POST.get('accion') == 'tema':
+        tema = request.POST.get('tema')
+        if tema in dict(Perfil.TEMAS):
+            perfil.tema = tema
+            perfil.save(update_fields=['tema'])
+            if _es_ajax(request):
+                return JsonResponse({'ok': True, 'tema': tema})
+            messages.success(request, 'Apariencia actualizada.')
+        return redirect('configuracion')
+    silenciados = User.objects.filter(silenciado_por__user=request.user).select_related('perfil').order_by('username')
+    return render(request, 'cuentas/configuracion.html', {
+        'perfil': perfil,
+        'silenciados': silenciados,
+        'num_guardados': request.user.guardados.count(),
+        'num_mejores_amigos': request.user.mejores_amigos.count(),
+    })
+
+
+class CambiarContrasenaView(auth_views.PasswordChangeView):
+    template_name = 'cuentas/cambiar_contrasena.html'
+    success_url = reverse_lazy('configuracion')
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)   # mantiene la sesión abierta
+        messages.success(self.request, '¡Contraseña cambiada!')
+        return respuesta
+
+
+
+# ======================= REELS =======================
+
+@never_cache
+@login_required
+def reels(request):
+    """Videos verticales a pantalla completa, uno debajo de otro."""
+    lista = (Publicacion.objects.filter(es_reel=True, oculta=False)
+             .exclude(video='').exclude(video__isnull=True)
+             .exclude(user__silenciado_por__user=request.user)
+             .select_related('user', 'user__perfil')
+             .annotate(num_likes=Count('likes', distinct=True), num_comentarios=Count('comentarios', distinct=True))
+             .order_by('-id')[:50])
+    return render(request, 'cuentas/reels.html', {
+        'reels': lista,
+        'mis_likes': set(request.user.likes_publicaciones.values_list('id', flat=True)),
+        'mis_guardados': set(request.user.guardados.values_list('publicacion_id', flat=True)),
+    })
+
+
+
+# ======================= HISTORIAS =======================
+
+def _barra_historias(yo):
+    """
+    Círculos de la parte de arriba del inicio: yo primero, luego la gente que sigo
+    con historias sin ver, luego las ya vistas, y al final quienes solo tienen nota.
+    """
+    seguidos = list(User.objects.filter(seguidores__seguidor=yo).select_related('perfil'))
+    personas = [yo] + seguidos
+    historias = (Historia.objects.activas().visibles_para(yo)
+                 .filter(user__in=personas).values('id', 'user_id', 'solo_mejores_amigos'))
+    vistas = set(HistoriaVista.objects.filter(user=yo, historia__in=[h['id'] for h in historias])
+                 .values_list('historia_id', flat=True))
+    notas = {n.user_id: n.texto for n in Nota.objects.activas().filter(user__in=personas).order_by('creado_el')}
+
+    datos = {}
+    for h in historias:
+        d = datos.setdefault(h['user_id'], {'total': 0, 'sin_ver': 0, 'mejores': False})
+        d['total'] += 1
+        if h['id'] not in vistas:
+            d['sin_ver'] += 1
+        if h['solo_mejores_amigos']:
+            d['mejores'] = True
+
+    barra = []
+    for persona in personas:
+        d = datos.get(persona.id, {'total': 0, 'sin_ver': 0, 'mejores': False})
+        nota = notas.get(persona.id)
+        if persona != yo and not d['total'] and not nota:
+            continue
+        barra.append({
+            'usuario': persona,
+            'es_yo': persona == yo,
+            'tiene_historias': d['total'] > 0,
+            'sin_ver': d['sin_ver'] > 0,
+            'mejores': d['mejores'],
+            'nota': nota,
+        })
+    yo_item, resto = barra[0], barra[1:]
+    resto.sort(key=lambda x: (not x['tiene_historias'], not x['sin_ver'], x['usuario'].username.lower()))
+    return [yo_item] + resto
+
+
+@never_cache
+@login_required
+def crear_historia(request):
+    error = ''
+    if request.method == 'POST':
+        archivo = request.FILES.get('archivo')
+        texto = (request.POST.get('texto') or '').strip()[:120]
+        if not archivo:
+            error = 'Selecciona una foto o un video.'
+        else:
+            try:
+                historia = Historia(user=request.user, texto=texto,
+                                    solo_mejores_amigos=bool(request.POST.get('solo_mejores_amigos')))
+                if es_video(archivo):
+                    historia.video = validar_video(archivo)
+                else:
+                    historia.imagen = procesar_imagen(archivo, max_lado=1080)
+                historia.save()
+                messages.success(request, '¡Tu historia ya está publicada! Dura 24 horas.')
+                return redirect('inicio')
+            except forms.ValidationError as e:
+                error = ' '.join(e.messages)
+    return render(request, 'cuentas/crear_historia.html', {
+        'error': error,
+        'num_mejores_amigos': request.user.mejores_amigos.count(),
+    })
+
+
+@never_cache
+@login_required
+def ver_historias(request, username):
+    """Visor a pantalla completa de las historias de una persona."""
+    usuario = get_object_or_404(User, username=username)
+    historias = list(Historia.objects.activas().visibles_para(request.user).filter(user=usuario))
+    if not historias:
+        messages.error(request, 'Esta persona no tiene historias activas.')
+        return redirect('inicio')
+
+    vistas = set(HistoriaVista.objects.filter(user=request.user, historia__in=historias).values_list('historia_id', flat=True))
+    # Empezar por la primera que no he visto (como Instagram)
+    inicio = next((i for i, h in enumerate(historias) if h.id not in vistas), 0)
+
+    # Siguiente persona de la barra (para pasar a sus historias al terminar)
+    orden = [x['usuario'].username for x in _barra_historias(request.user) if x['tiene_historias']]
+    siguiente = None
+    if username in orden and orden.index(username) + 1 < len(orden):
+        siguiente = orden[orden.index(username) + 1]
+
+    vistas_por_historia = {}
+    if usuario == request.user:
+        for v in HistoriaVista.objects.filter(historia__in=historias).exclude(user=request.user).select_related('user'):
+            vistas_por_historia.setdefault(v.historia_id, []).append(v.user.username)
+    for h in historias:
+        h.lista_vistas = vistas_por_historia.get(h.id, [])
+
+    return render(request, 'cuentas/historias.html', {
+        'usuario_historia': usuario,
+        'historias': historias,
+        'inicio': inicio,
+        'siguiente': siguiente,
+        'es_mia': usuario == request.user,
+    })
+
+
+@login_required
+@require_POST
+def marcar_historia_vista(request, historia_id):
+    historia = get_object_or_404(Historia, id=historia_id)
+    if historia.user != request.user:
+        HistoriaVista.objects.get_or_create(historia=historia, user=request.user)
+    return JsonResponse({'ok': True})
+
+
+@login_required
+@require_POST
+def eliminar_historia(request, historia_id):
+    historia = get_object_or_404(Historia, id=historia_id, user=request.user)
+    historia.borrar_archivos()
+    historia.delete()
+    messages.success(request, 'Historia eliminada.')
+    return redirect('inicio')
+
+
+# ======================= NOTAS =======================
+
+@login_required
+@require_POST
+def guardar_nota(request):
+    """Publica (o reemplaza) mi nota de 24 horas. Si el texto está vacío, la borra."""
+    texto = (request.POST.get('texto') or '').strip()[:60]
+    Nota.objects.filter(user=request.user).delete()   # solo una nota a la vez
+    if texto:
+        Nota.objects.create(user=request.user, texto=texto)
+        messages.success(request, '📝 Nota publicada. Dura 24 horas.')
+    else:
+        messages.success(request, 'Nota eliminada.')
+    return _volver(request, reverse('inicio'))

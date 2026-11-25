@@ -63,3 +63,26 @@ def procesar_imagen(archivo, max_lado=1440, calidad=85):
 
     nombre = os.path.splitext(os.path.basename(archivo.name))[0][:50] or 'foto'
     return ContentFile(buffer.getvalue(), name=f"{nombre}.jpg")
+
+
+
+# ======================= VIDEOS =======================
+EXTENSIONES_VIDEO = {'mp4', 'webm', 'mov', 'm4v'}
+TAMANO_MAXIMO_VIDEO_MB = 50
+MENSAJE_VIDEO = "Formato de video no compatible. Sube un video MP4, WEBM o MOV."
+
+
+def es_video(archivo):
+    """True si el archivo subido parece un video (por tipo o por extensión)."""
+    tipo = (getattr(archivo, 'content_type', '') or '').lower()
+    extension = archivo.name.rsplit('.', 1)[-1].lower() if '.' in archivo.name else ''
+    return tipo.startswith('video/') or extension in EXTENSIONES_VIDEO
+
+
+def validar_video(archivo):
+    extension = archivo.name.rsplit('.', 1)[-1].lower() if '.' in archivo.name else ''
+    if extension not in EXTENSIONES_VIDEO:
+        raise forms.ValidationError(MENSAJE_VIDEO)
+    if archivo.size > TAMANO_MAXIMO_VIDEO_MB * 1024 * 1024:
+        raise forms.ValidationError(f"El video pesa demasiado. El máximo es {TAMANO_MAXIMO_VIDEO_MB} MB.")
+    return archivo

@@ -17,7 +17,9 @@
                 {% endif %}
                 {% if notif.tipo == 'like' %}<i class="bi bi-heart-fill noti-icono"></i>
                 {% elif notif.tipo == 'comentario' %}<i class="bi bi-chat-fill noti-icono"></i>
-                {% elif notif.tipo == 'seguir' %}<i class="bi bi-person-plus-fill noti-icono"></i>{% endif %}
+                {% elif notif.tipo == 'seguir' %}<i class="bi bi-person-plus-fill noti-icono"></i>
+                {% elif notif.tipo == 'etiqueta' %}<i class="bi bi-tag-fill noti-icono"></i>
+                {% elif notif.tipo == 'mencion' %}<i class="bi bi-at noti-icono"></i>{% endif %}
             </a>
 
             <p class="noti-texto">
@@ -25,6 +27,8 @@
                 {% if notif.tipo == 'like' %}le dio me gusta a tu publicación.
                 {% elif notif.tipo == 'comentario' %}comentó en tu publicación.
                 {% elif notif.tipo == 'seguir' %}comenzó a seguirte.
+                {% elif notif.tipo == 'etiqueta' %}te etiquetó en una publicación.
+                {% elif notif.tipo == 'mencion' %}te mencionó en una publicación.
                 {% else %}interactuó contigo.{% endif %}
                 <span class="noti-tiempo">hace {{ notif.creado_el|timesince }}</span>
             </p>
@@ -43,7 +47,7 @@
                 </form>
             {% elif notif.publicacion %}
                 <a href="{% url 'publicacion' notif.publicacion.id %}" class="noti-miniatura">
-                    <img src="{{ notif.publicacion.imagen.url }}" alt="Tu publicación">
+                    {% if notif.publicacion.miniatura_url %}<img src="{{ notif.publicacion.miniatura_url }}" alt="Publicación">{% else %}<span class="mini-video"><i class="bi bi-play-fill"></i></span>{% endif %}
                 </a>
             {% endif %}
         </div>
@@ -67,6 +71,7 @@
     .noti-texto a { color: inherit; text-decoration: none; }
     .noti-tiempo { display: block; color: var(--texto-suave); font-size: 12px; margin-top: 2px; }
     .noti form { margin: 0; }
+    .mini-video { width: 44px; height: 44px; border-radius: 6px; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; }
     .noti-miniatura img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; display: block; }
     .btn-mini { padding: 6px 14px; border: none; border-radius: 8px; background: var(--rosa-suave); color: var(--rosa-oscuro);
                 font-weight: bold; cursor: pointer; font-family: inherit; white-space: nowrap; }

@@ -16,7 +16,8 @@
         <div class="cuadricula">
             {% for g in guardados %}
                 <a href="{% url 'publicacion' g.publicacion.id %}" class="celda">
-                    <img src="{{ g.publicacion.imagen.url }}" alt="Publicación guardada">
+                    {% if g.publicacion.miniatura_url %}<img src="{{ g.publicacion.miniatura_url }}" alt="">{% else %}<video src="{{ g.publicacion.video_url }}" muted preload="metadata"></video>{% endif %}
+                    {% if g.publicacion.es_reel %}<i class="bi bi-camera-reels icono-tipo"></i>{% elif g.publicacion.es_video %}<i class="bi bi-play-fill icono-tipo"></i>{% endif %}
                     <div class="celda-capa">
                         <span><i class="bi bi-heart-fill"></i> {{ g.num_likes }}</span>
                         <span><i class="bi bi-chat-fill"></i> {{ g.num_comentarios }}</span>
@@ -54,5 +55,8 @@
         .cuadricula { gap: 2px; }
         .celda-capa { display: none; }
     }
+
+    .celda video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .icono-tipo { position: absolute; top: 6px; right: 8px; color: #fff; font-size: 20px; text-shadow: 0 1px 4px rgba(0,0,0,.6); z-index: 1; }
 </style>
 {% endblock %}

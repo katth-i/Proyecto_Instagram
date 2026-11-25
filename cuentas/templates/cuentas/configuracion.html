@@ -1,0 +1,134 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}Configuración - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="conf-pagina">
+    <h2><i class="bi bi-gear"></i> Configuración</h2>
+
+    {% if messages %}
+        {% for message in messages %}<div class="aviso aviso-{{ message.tags }}">{{ message }}</div>{% endfor %}
+    {% endif %}
+
+    <!-- Apariencia -->
+    <section class="conf-seccion">
+        <h3>Apariencia</h3>
+        <form method="post" class="temas" id="form-tema">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="tema">
+            <label class="tema-opcion">
+                <input type="radio" name="tema" value="claro" {% if perfil.tema == 'claro' %}checked{% endif %}>
+                <span class="muestra muestra-claro"><i class="bi bi-sun-fill"></i></span> Claro
+            </label>
+            <label class="tema-opcion">
+                <input type="radio" name="tema" value="oscuro" {% if perfil.tema == 'oscuro' %}checked{% endif %}>
+                <span class="muestra muestra-oscuro"><i class="bi bi-moon-stars-fill"></i></span> Oscuro
+            </label>
+            <label class="tema-opcion">
+                <input type="radio" name="tema" value="auto" {% if perfil.tema == 'auto' %}checked{% endif %}>
+                <span class="muestra muestra-auto"><i class="bi bi-circle-half"></i></span> Automático
+            </label>
+        </form>
+        <p class="nota-conf">"Automático" usa el modo claro u oscuro de tu celular o computadora.</p>
+    </section>
+
+    <!-- Cuenta -->
+    <section class="conf-seccion">
+        <h3>Tu cuenta</h3>
+        <a href="{% url 'editar_perfil' %}" class="conf-fila"><i class="bi bi-person"></i> Editar perfil <i class="bi bi-chevron-right flecha"></i></a>
+        <a href="{% url 'cambiar_contrasena' %}" class="conf-fila"><i class="bi bi-key"></i> Cambiar contraseña <i class="bi bi-chevron-right flecha"></i></a>
+    </section>
+
+    <!-- Actividad -->
+    <section class="conf-seccion">
+        <h3>Tu actividad</h3>
+        <a href="{% url 'actividad' %}" class="conf-fila"><i class="bi bi-heart"></i> Historial de me gusta <i class="bi bi-chevron-right flecha"></i></a>
+        <a href="{% url 'actividad_comentarios' %}" class="conf-fila"><i class="bi bi-chat"></i> Historial de comentarios <i class="bi bi-chevron-right flecha"></i></a>
+        <a href="{% url 'guardados' %}" class="conf-fila"><i class="bi bi-bookmark"></i> Guardados <span class="cantidad">{{ num_guardados }}</span> <i class="bi bi-chevron-right flecha"></i></a>
+    </section>
+
+    <!-- Privacidad -->
+    <section class="conf-seccion">
+        <h3>Quién puede ver tu contenido</h3>
+        <a href="{% url 'mejores_amigos' %}" class="conf-fila"><i class="bi bi-star"></i> Mejores amigos <span class="cantidad">{{ num_mejores_amigos }}</span> <i class="bi bi-chevron-right flecha"></i></a>
+        <div class="conf-fila sin-enlace"><i class="bi bi-bell-slash"></i> Cuentas silenciadas <span class="cantidad">{{ silenciados|length }}</span></div>
+        {% for persona in silenciados %}
+            <div class="silenciado">
+                <a href="{% url 'perfil' persona.username %}">
+                    {% if persona.perfil.foto %}<img src="{{ persona.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
+                    {{ persona.username }}
+                </a>
+                <form action="{% url 'silenciar' persona.username %}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'configuracion' %}">
+                    <button type="submit" class="btn-mini">Dejar de silenciar</button>
+                </form>
+            </div>
+        {% endfor %}
+    </section>
+
+    {% if user.is_staff %}
+    <section class="conf-seccion">
+        <h3>Moderación</h3>
+        <a href="{% url 'moderacion' %}" class="conf-fila"><i class="bi bi-shield-check"></i> Revisar reportes <i class="bi bi-chevron-right flecha"></i></a>
+    </section>
+    {% endif %}
+
+    <section class="conf-seccion">
+        <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="conf-fila conf-salir"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</button>
+        </form>
+    </section>
+</div>
+
+<style>
+    .conf-pagina { width: 100%; max-width: 560px; }
+    .conf-pagina h2 { margin: 0 0 16px; }
+    .conf-pagina h2 i { color: var(--rosa); }
+    .aviso { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; background: var(--rosa-suave); color: var(--rosa-oscuro); }
+    .conf-seccion { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 8px 0; margin-bottom: 16px; }
+    .conf-seccion h3 { font-size: 13px; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .5px; margin: 10px 18px 6px; }
+    .conf-fila { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 18px; color: var(--texto); text-decoration: none;
+                 font-size: 15px; background: none; border: none; cursor: pointer; font-family: inherit; text-align: left; }
+    .conf-fila:hover:not(.sin-enlace) { background: var(--rosa-suave); }
+    .conf-fila > i:first-child { font-size: 20px; width: 22px; color: var(--rosa); }
+    .flecha { margin-left: auto; color: var(--texto-suave); font-size: 14px; }
+    .cantidad { margin-left: auto; color: var(--texto-suave); font-size: 13px; }
+    .cantidad + .flecha { margin-left: 8px; }
+    .conf-salir { color: var(--rojo); font-weight: bold; }
+    .conf-salir i { color: var(--rojo) !important; }
+    .temas { display: flex; gap: 10px; padding: 4px 18px 6px; }
+    .tema-opcion { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px;
+                   border: 2px solid var(--borde); border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: bold; }
+    .tema-opcion input { display: none; }
+    .tema-opcion:has(input:checked) { border-color: var(--rosa); background: var(--rosa-suave); }
+    .muestra { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .muestra-claro { background: #fff7fa; color: #e75480; border: 1px solid #f6cfdd; }
+    .muestra-oscuro { background: #1e1a1f; color: #f3a6c2; }
+    .muestra-auto { background: linear-gradient(90deg, #fff7fa 50%, #1e1a1f 50%); color: #e75480; border: 1px solid #f6cfdd; }
+    .nota-conf { color: var(--texto-suave); font-size: 12px; margin: 4px 18px 8px; }
+    .silenciado { display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 6px 54px; font-size: 14px; }
+    .silenciado a { display: flex; align-items: center; gap: 10px; color: var(--texto); text-decoration: none; font-weight: bold; }
+    .silenciado img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+    .silenciado a i { font-size: 32px; color: var(--rosa); line-height: 1; }
+    .silenciado form { margin: 0; }
+    .btn-mini { padding: 6px 12px; border: none; border-radius: 8px; background: var(--rosa-suave); color: var(--rosa-oscuro);
+                font-weight: bold; cursor: pointer; font-family: inherit; }
+</style>
+
+<script>
+    // Cambiar el tema al instante, sin botón "Guardar"
+    document.querySelectorAll('#form-tema input[name="tema"]').forEach(radio => {
+        radio.addEventListener('change', async () => {
+            document.documentElement.dataset.tema = radio.value;
+            const form = document.getElementById('form-tema');
+            await fetch(form.action || location.href, {
+                method: 'POST', body: new FormData(form),
+                headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value }
+            });
+            if (window.avisoSimple) window.avisoSimple('Apariencia actualizada ✨');
+        });
+    });
+</script>
+{% endblock %}

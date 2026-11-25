@@ -1,0 +1,127 @@
+{% extends 'cuentas/base.html' %}
+{% load fotitos %}
+
+{% block titulo %}Reels - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="reels">
+    {% for r in reels %}
+        <section class="reel" data-pub-id="{{ r.id }}">
+            <video src="{{ r.video_url }}" {% if r.miniatura_url %}poster="{{ r.miniatura_url }}"{% endif %}
+                   loop playsinline muted preload="metadata"></video>
+
+            <!-- Tocar el video: pausar / reproducir -->
+            <div class="reel-toque"></div>
+            <i class="bi bi-play-fill reel-pausa"></i>
+            <button type="button" class="reel-sonido" title="Sonido"><i class="bi bi-volume-mute-fill"></i></button>
+
+            <!-- Botones a la derecha -->
+            <div class="reel-acciones">
+                <a href="{% url 'dar_like' r.id %}" class="js-like" title="Me gusta">
+                    <i class="bi {% if r.id in mis_likes %}bi-heart-fill{% else %}bi-heart{% endif %} js-like-icono"
+                       {% if r.id in mis_likes %}style="color: var(--rosa);"{% endif %}></i>
+                    <span class="js-likes">{{ r.num_likes }}</span>
+                </a>
+                <a href="{% url 'publicacion' r.id %}" title="Comentarios">
+                    <i class="bi bi-chat"></i><span class="js-num-comentarios">{{ r.num_comentarios }}</span>
+                </a>
+                <button type="button" class="js-guardar" data-url="{% url 'guardar' r.id %}" title="Guardar">
+                    <i class="bi {% if r.id in mis_guardados %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i>
+                </button>
+                <a href="{% url 'descargar' r.id %}" title="Descargar" download><i class="bi bi-download"></i></a>
+                {% if r.user != request.user %}
+                    <button type="button" class="js-reportar" data-url="{% url 'reportar' r.id %}" title="Reportar"><i class="bi bi-three-dots"></i></button>
+                {% endif %}
+            </div>
+
+            <!-- Autor y descripción abajo -->
+            <div class="reel-info">
+                <a href="{% url 'perfil' r.user.username %}" class="reel-autor">
+                    {% if r.user.perfil.foto %}<img src="{{ r.user.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
+                    <strong>{{ r.user.username }}</strong>
+                </a>
+                {% if r.descripcion %}<p>{{ r.descripcion|menciones|truncatechars_html:150 }}</p>{% endif %}
+            </div>
+        </section>
+    {% empty %}
+        <div class="sin-reels">
+            <i class="bi bi-camera-reels"></i>
+            <h3>Todavía no hay Reels</h3>
+            <p>Sube un video y marca <strong>"Compartir como Reel"</strong>.</p>
+            <a href="{% url 'crear' %}" class="btn-crear">Crear un Reel</a>
+        </div>
+    {% endfor %}
+</div>
+
+<style>
+    .contenido:has(.reels) { padding-top: 0; padding-bottom: 0; }
+    .reels { width: 100%; max-width: 420px; height: 100vh; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
+    .reels::-webkit-scrollbar { display: none; }
+    .reel { position: relative; height: 100vh; scroll-snap-align: start; scroll-snap-stop: always; background: #000;
+            display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0; }
+    .reel video { width: 100%; height: 100%; object-fit: cover; }
+    .reel-toque { position: absolute; inset: 0; cursor: pointer; }
+    .reel-pausa { position: absolute; font-size: 80px; color: rgba(255,255,255,.85); pointer-events: none; display: none; }
+    .reel.pausado .reel-pausa { display: block; }
+    .reel-sonido { position: absolute; top: 16px; right: 14px; background: rgba(0,0,0,.45); color: #fff; border: none;
+                   width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 16px; }
+    .reel-acciones { position: absolute; right: 10px; bottom: 100px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .reel-acciones a, .reel-acciones button { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fff;
+                   text-decoration: none; background: none; border: none; cursor: pointer; font-size: 13px; font-weight: bold;
+                   text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+    .reel-acciones i { font-size: 28px; }
+    .reel-info { position: absolute; left: 0; right: 60px; bottom: 0; padding: 20px 14px; color: #fff;
+                 background: linear-gradient(transparent, rgba(0,0,0,.65)); font-size: 14px; }
+    .reel-info p { margin: 8px 0 0; }
+    .reel-info .mencion { color: #fff; }
+    .reel-autor { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
+    .reel-autor img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; }
+    .reel-autor i { font-size: 34px; line-height: 1; }
+    .sin-reels { text-align: center; color: var(--texto-suave); margin-top: 120px; }
+    .sin-reels > i { font-size: 64px; color: var(--rosa); }
+    .sin-reels h3 { color: var(--texto); }
+    .btn-crear { display: inline-block; margin-top: 10px; padding: 10px 20px; background: var(--rosa); color: #fff; border-radius: 10px;
+                 text-decoration: none; font-weight: bold; }
+    @media (max-width: 767px) {
+        .contenido:has(.reels) { padding: 0; }
+        .reels { max-width: 100%; height: calc(100vh - 112px); }
+        .reel { height: calc(100vh - 112px); }
+    }
+</style>
+
+<script>
+(function () {
+    const reels = document.querySelectorAll('.reel');
+    let conSonido = false;
+
+    // Reproduce solo el reel que está en pantalla
+    const observador = new IntersectionObserver(entradas => {
+        entradas.forEach(e => {
+            const video = e.target.querySelector('video');
+            if (e.isIntersecting && e.intersectionRatio > 0.6) {
+                video.muted = !conSonido;
+                video.play().catch(() => {});
+                e.target.classList.remove('pausado');
+            } else {
+                video.pause();
+            }
+        });
+    }, { threshold: [0, 0.6, 1] });
+    reels.forEach(r => observador.observe(r));
+
+    reels.forEach(reel => {
+        const video = reel.querySelector('video');
+        reel.querySelector('.reel-toque').addEventListener('click', () => {
+            if (video.paused) { video.play(); reel.classList.remove('pausado'); }
+            else { video.pause(); reel.classList.add('pausado'); }
+        });
+        reel.querySelector('.reel-sonido').addEventListener('click', () => {
+            conSonido = !conSonido;
+            document.querySelectorAll('.reel video').forEach(v => v.muted = !conSonido);
+            document.querySelectorAll('.reel-sonido i').forEach(i =>
+                i.className = 'bi ' + (conSonido ? 'bi-volume-up-fill' : 'bi-volume-mute-fill'));
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -6,7 +6,7 @@
 <div class="crear-card">
     <h2>Crear nueva publicación</h2>
 
-    <!-- Errores (antes no se mostraban y parecía que no pasaba nada) -->
+    <!-- Errores -->
     <p id="error-foto" class="error-foto" {% if not form.errors %}style="display:none"{% endif %}>
         {% for campo in form %}{% for e in campo.errors %}{{ e }} {% endfor %}{% endfor %}{% for e in form.non_field_errors %}{{ e }} {% endfor %}
     </p>
@@ -14,21 +14,40 @@
     <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
 
-        <!-- Zona para subir la foto -->
-        <label for="imagen" class="zona-foto">
+        <!-- Zona para subir la foto o el video -->
+        <label for="archivo" class="zona-foto">
             <img id="vista-previa" alt="">
+            <video id="vista-video" muted loop playsinline></video>
             <div id="texto-foto">
                 <i class="bi bi-images"></i>
-                <p>Haz clic para seleccionar una foto</p>
-                <small>JPG, PNG, WEBP o GIF · máximo 10 MB</small>
+                <p>Haz clic para seleccionar una foto o un video</p>
+                <small>Fotos: JPG, PNG, WEBP o GIF (máx. 10 MB) · Videos: MP4, WEBM o MOV (máx. 50 MB)</small>
             </div>
         </label>
-        <input type="file" id="imagen" name="imagen" accept="image/jpeg,image/png,image/webp,image/gif" required hidden>
+        <input type="file" id="archivo" name="archivo"
+               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mov,.m4v" required hidden>
 
-        <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escribe una descripción...">{{ form.descripcion.value|default:'' }}</textarea>
+        <!-- Solo aparece si eliges un video -->
+        <label class="opcion-reel" id="opcion-reel" hidden>
+            <input type="checkbox" name="es_reel" {% if form.es_reel.value %}checked{% endif %}>
+            <span><i class="bi bi-camera-reels"></i> <strong>Compartir como Reel</strong><br>
+                <small>Aparecerá también en la sección Reels (ideal para videos verticales).</small></span>
+        </label>
+
+        <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escribe una descripción... (puedes mencionar con @usuario)">{{ form.descripcion.value|default:'' }}</textarea>
         <div class="barra-texto">
             {% include 'cuentas/_emojis.html' with destino='descripcion' %}
         </div>
+
+        <!-- Etiquetar personas -->
+        <label class="etiquetar">
+            <i class="bi bi-person-plus"></i>
+            <input type="text" name="etiquetar" id="etiquetar" list="lista-usuarios" autocomplete="off"
+                   placeholder="Etiquetar personas: @monse @juan" value="{{ form.etiquetar.value|default:'' }}">
+        </label>
+        <datalist id="lista-usuarios">
+            {% for u in sugerencias %}<option value="@{{ u }}">{% endfor %}
+        </datalist>
 
         <button type="submit" class="btn-publicar">Publicar</button>
     </form>
@@ -40,28 +59,39 @@
     .zona-foto {
         display: flex; align-items: center; justify-content: center;
         height: 350px; background: var(--fondo); border: 2px dashed var(--borde); border-radius: 12px;
-        cursor: pointer; overflow: hidden; text-align: center; color: var(--texto-suave);
+        cursor: pointer; overflow: hidden; text-align: center; color: var(--texto-suave); padding: 0 16px;
     }
     .zona-foto:hover { border-color: var(--rosa); background: var(--rosa-suave); }
     .zona-foto i { font-size: 60px; color: var(--rosa); }
-    #vista-previa { display: none; width: 100%; height: 100%; object-fit: cover; }
+    .zona-foto small { display: block; font-size: 12px; }
+    #vista-previa, #vista-video { display: none; width: 100%; height: 100%; object-fit: cover; }
+    #vista-video { object-fit: contain; background: #000; }
+    .opcion-reel { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding: 12px; border: 1px solid var(--borde);
+                   border-radius: 10px; cursor: pointer; font-size: 14px; }
+    .opcion-reel[hidden] { display: none; }
+    .opcion-reel input { margin-top: 4px; accent-color: var(--rosa); width: 18px; height: 18px; }
+    .opcion-reel small { color: var(--texto-suave); }
+    .opcion-reel i { color: var(--rosa); }
     textarea {
         width: 100%; margin-top: 16px; padding: 12px;
         background: var(--fondo); color: var(--texto); border: 1px solid var(--borde);
         border-radius: 10px; font-family: inherit; font-size: 15px; resize: vertical;
     }
-    .barra-texto { display: flex; align-items: center; margin-top: 4px; }
     textarea:focus { outline: none; border-color: var(--rosa); }
+    .barra-texto { display: flex; align-items: center; margin-top: 4px; }
+    .etiquetar { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 0 12px; background: var(--fondo);
+                 border: 1px solid var(--borde); border-radius: 10px; }
+    .etiquetar i { color: var(--rosa); font-size: 18px; }
+    .etiquetar input { flex: 1; border: none; background: transparent; padding: 12px 0; font-size: 15px; color: var(--texto); font-family: inherit; }
+    .etiquetar input:focus { outline: none; }
+    .error-foto { background: var(--rosa-suave); color: var(--rojo); padding: 10px 14px; border-radius: 10px; font-size: 14px; }
     .btn-publicar {
         width: 100%; margin-top: 16px; padding: 12px;
         background: var(--rosa); color: #fff; border: none; border-radius: 10px;
         font-size: 16px; font-weight: bold; cursor: pointer;
     }
-    .zona-foto small { display: block; font-size: 12px; }
-    .error-foto { background: #fde2e6; color: var(--rojo); padding: 10px 14px; border-radius: 10px; font-size: 14px; }
     .btn-publicar:disabled { opacity: .6; cursor: wait; }
     .btn-publicar:hover { background: var(--rosa-oscuro); }
-
     @media (max-width: 767px) {
         .crear-card { padding: 16px; border-radius: 12px; }
         .zona-foto { height: 260px; }
@@ -69,42 +99,39 @@
 </style>
 
 <script>
-    const TIPOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    const MAX_MB = 10;
-    const input = document.getElementById('imagen');
+    const IMAGENES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    const VIDEOS = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+    const input = document.getElementById('archivo');
     const error = document.getElementById('error-foto');
+    const img = document.getElementById('vista-previa');
+    const video = document.getElementById('vista-video');
+    const opcionReel = document.getElementById('opcion-reel');
 
-    function mostrarError(texto) {
-        error.textContent = texto;
-        error.style.display = 'block';
-    }
+    function mostrarError(texto) { error.textContent = texto; error.style.display = 'block'; input.value = ''; }
 
-    // Revisa la foto apenas se elige (antes de enviarla al servidor)
     input.addEventListener('change', function () {
         const archivo = this.files[0];
         if (!archivo) return;
-        if (!TIPOS.includes(archivo.type)) {
-            mostrarError('Formato no compatible. Sube una imagen JPG, PNG, WEBP o GIF.');
-            this.value = '';
-            return;
-        }
-        if (archivo.size > MAX_MB * 1024 * 1024) {
-            mostrarError('La imagen pesa demasiado. El máximo es ' + MAX_MB + ' MB.');
-            this.value = '';
-            return;
-        }
+        const extension = archivo.name.split('.').pop().toLowerCase();
+        const esVideo = VIDEOS.includes(archivo.type) || ['mp4', 'webm', 'mov', 'm4v'].includes(extension);
+        const esImagen = IMAGENES.includes(archivo.type);
+        if (!esVideo && !esImagen) return mostrarError('Formato no compatible. Sube una foto (JPG, PNG, WEBP, GIF) o un video (MP4, WEBM, MOV).');
+        const maxMB = esVideo ? 50 : 10;
+        if (archivo.size > maxMB * 1024 * 1024) return mostrarError('El archivo pesa demasiado. El máximo es ' + maxMB + ' MB.');
+
         error.style.display = 'none';
-        const img = document.getElementById('vista-previa');
-        img.src = URL.createObjectURL(archivo);
-        img.style.display = 'block';
         document.getElementById('texto-foto').style.display = 'none';
+        const url = URL.createObjectURL(archivo);
+        img.style.display = esVideo ? 'none' : 'block';
+        video.style.display = esVideo ? 'block' : 'none';
+        if (esVideo) { video.src = url; video.play(); } else { img.src = url; video.removeAttribute('src'); }
+        opcionReel.hidden = !esVideo;
     });
 
-    // Evita publicar dos veces si se hace doble clic
     document.querySelector('.crear-card form').addEventListener('submit', function () {
         const boton = this.querySelector('.btn-publicar');
         boton.disabled = true;
-        boton.textContent = 'Publicando...';
+        boton.textContent = 'Publicando... (los videos pueden tardar un poco)';
     });
 </script>
 {% endblock %}

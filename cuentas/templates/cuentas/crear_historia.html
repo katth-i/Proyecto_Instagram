@@ -1,0 +1,91 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}Nueva historia - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="hc-card">
+    <h2>Nueva historia</h2>
+    <p class="hc-sub">Se borra sola en 24 horas ⏳</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label for="archivo" class="hc-zona">
+            <img id="prev-img" alt="">
+            <video id="prev-video" muted loop playsinline></video>
+            <span id="prev-texto" class="hc-texto-encima"></span>
+            <div id="hc-ayuda">
+                <i class="bi bi-plus-circle"></i>
+                <p>Elige una foto o un video</p>
+                <small>Mejor en vertical (como en el celular)</small>
+            </div>
+        </label>
+        <input type="file" id="archivo" name="archivo" required hidden
+               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mov,.m4v">
+
+        <input type="text" name="texto" id="texto-historia" maxlength="120" class="hc-input" placeholder="Agrega un texto (opcional)">
+        {% include 'cuentas/_emojis.html' with destino='texto-historia' %}
+
+        <label class="hc-mejores">
+            <input type="checkbox" name="solo_mejores_amigos">
+            <span class="estrella"><i class="bi bi-star-fill"></i></span>
+            <span><strong>Solo mejores amigos</strong><br>
+                <small>{{ num_mejores_amigos }} persona{{ num_mejores_amigos|pluralize }} en tu lista ·
+                    <a href="{% url 'mejores_amigos' %}">editar lista</a></small></span>
+        </label>
+
+        <button type="submit" class="btn-publicar">Compartir historia</button>
+    </form>
+</div>
+
+<style>
+    .hc-card { width: 100%; max-width: 420px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 22px; }
+    .hc-card h2 { margin: 0; text-align: center; color: var(--rosa-oscuro); }
+    .hc-sub { text-align: center; color: var(--texto-suave); font-size: 13px; margin: 4px 0 14px; }
+    .error { background: var(--rosa-suave); color: var(--rojo); padding: 10px; border-radius: 10px; font-size: 14px; }
+    .hc-zona { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 9 / 16; max-height: 60vh;
+               margin: 0 auto; border: 2px dashed var(--borde); border-radius: 14px; overflow: hidden; cursor: pointer;
+               background: var(--fondo); color: var(--texto-suave); text-align: center; }
+    .hc-zona:hover { border-color: var(--rosa); }
+    .hc-zona i { font-size: 54px; color: var(--rosa); }
+    #prev-img, #prev-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .hc-texto-encima { position: absolute; left: 10px; right: 10px; bottom: 18%; z-index: 2; color: #fff; font-weight: bold; font-size: 18px;
+                       text-shadow: 0 2px 6px rgba(0,0,0,.7); word-wrap: break-word; }
+    .hc-input { width: 100%; margin-top: 14px; padding: 11px 12px; border: 1px solid var(--borde); border-radius: 10px;
+                background: var(--fondo); color: var(--texto); font-size: 15px; font-family: inherit; }
+    .hc-input:focus { outline: none; border-color: var(--rosa); }
+    .hc-mejores { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--borde);
+                  border-radius: 10px; cursor: pointer; font-size: 14px; }
+    .hc-mejores input { accent-color: #1fb954; width: 18px; height: 18px; }
+    .hc-mejores small { color: var(--texto-suave); }
+    .hc-mejores a { color: var(--rosa-oscuro); }
+    .estrella { width: 30px; height: 30px; border-radius: 50%; background: #1fb954; color: #fff; display: flex; align-items: center;
+                justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .btn-publicar { width: 100%; margin-top: 16px; padding: 12px; background: var(--rosa); color: #fff; border: none; border-radius: 10px;
+                    font-size: 16px; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .btn-publicar:disabled { opacity: .6; }
+</style>
+
+<script>
+    const entrada = document.getElementById('archivo');
+    entrada.addEventListener('change', function () {
+        const f = this.files[0];
+        if (!f) return;
+        const esVideo = f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
+        const max = esVideo ? 50 : 10;
+        if (f.size > max * 1024 * 1024) { alert('El archivo pesa demasiado (máximo ' + max + ' MB).'); this.value = ''; return; }
+        const url = URL.createObjectURL(f);
+        document.getElementById('hc-ayuda').style.display = 'none';
+        const img = document.getElementById('prev-img'), vid = document.getElementById('prev-video');
+        img.style.display = esVideo ? 'none' : 'block';
+        vid.style.display = esVideo ? 'block' : 'none';
+        if (esVideo) { vid.src = url; vid.play(); } else { img.src = url; }
+    });
+    document.getElementById('texto-historia').addEventListener('input', function () {
+        document.getElementById('prev-texto').textContent = this.value;
+    });
+    document.querySelector('.hc-card form').addEventListener('submit', function () {
+        const b = this.querySelector('.btn-publicar'); b.disabled = true; b.textContent = 'Subiendo...';
+    });
+</script>
+{% endblock %}

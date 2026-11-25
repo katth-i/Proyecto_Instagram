@@ -1,9 +1,15 @@
 {% extends 'cuentas/base.html' %}
+{% load fotitos %}
 
 {% block titulo %}Inicio - Fotitos{% endblock %}
 
 {% block contenido %}
 <div class="muro">
+    {% if messages %}
+        {% for message in messages %}<div class="aviso-inicio">{{ message }}</div>{% endfor %}
+    {% endif %}
+    {% include 'cuentas/_barra_historias.html' %}
+
     {% for publicacion in publicaciones %}
         <article class="tarjeta" id="pub-{{ publicacion.id }}" data-pub-id="{{ publicacion.id }}">
             <div class="tarjeta-header">
@@ -23,7 +29,15 @@
                 {% endif %}
             </div>
 
-            <a href="{% url 'publicacion' publicacion.id %}"><img src="{{ publicacion.imagen.url }}" alt="Foto de {{ publicacion.user.username }}"></a>
+            {% if publicacion.es_video %}
+                <div class="media-video">
+                    <video src="{{ publicacion.video_url }}" {% if publicacion.miniatura_url %}poster="{{ publicacion.miniatura_url }}"{% endif %}
+                           controls playsinline preload="metadata" muted></video>
+                    {% if publicacion.es_reel %}<a href="{% url 'reels' %}" class="chip-reel"><i class="bi bi-camera-reels"></i> Reel</a>{% endif %}
+                </div>
+            {% else %}
+                <a href="{% url 'publicacion' publicacion.id %}"><img src="{{ publicacion.imagen.url }}" alt="Foto de {{ publicacion.user.username }}"></a>
+            {% endif %}
 
             <div class="acciones">
                 <!-- Botón de Likes -->
@@ -42,7 +56,7 @@
                     <span class="js-num-comentarios" style="font-size: 18px; font-weight: bold;">{{ publicacion.comentarios.count }}</span>
                 </a>
 
-                <i class="bi bi-send"></i>
+                <a href="{% url 'descargar' publicacion.id %}" class="btn-descargar" title="Descargar" download><i class="bi bi-download"></i></a>
                 <button type="button" class="btn-guardar js-guardar guardar" data-url="{% url 'guardar' publicacion.id %}"
                         title="{% if publicacion.id in mis_guardados %}Quitar de guardados{% else %}Guardar{% endif %}">
                     <i class="bi {% if publicacion.id in mis_guardados %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i>
@@ -50,13 +64,18 @@
             </div>
 
             <p class="descripcion">
-                <a href="{% url 'perfil' publicacion.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ publicacion.user.username }}</strong></a> {{ publicacion.descripcion|default:'' }}
+                <a href="{% url 'perfil' publicacion.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ publicacion.user.username }}</strong></a> {{ publicacion.descripcion|default:''|menciones }}
             </p>
+            {% with etiq=publicacion.etiquetados.all %}{% if etiq %}
+                <p class="etiquetados"><i class="bi bi-person-fill"></i> con
+                    {% for u in etiq %}<a href="{% url 'perfil' u.username %}">@{{ u.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+            {% endif %}{% endwith %}
 
             <!-- SECCIÓN DE COMENTARIOS (Con desplazamiento vertical) -->
             <div class="comentarios-seccion js-comentarios" data-estilo="feed" style="max-height: 120px; overflow-y: auto; margin-top: 10px; font-size: 14px; padding-right: 5px;">
                 {% for comentario in publicacion.comentarios.all %}
-                    <p style="margin: 4px 0;" data-com-id="{{ comentario.id }}"><a href="{% url 'perfil' comentario.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ comentario.user.username }}</strong></a> {{ comentario.texto }}</p>
+                    <p style="margin: 4px 0;" data-com-id="{{ comentario.id }}"><a href="{% url 'perfil' comentario.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ comentario.user.username }}</strong></a> {{ comentario.texto|menciones }}</p>
                 {% endfor %}
             </div>
 
@@ -91,6 +110,7 @@
     .acciones i { cursor: pointer; }
     .acciones i:hover { color: var(--rosa); }
     .acciones .guardar { margin-left: auto; }
+    .btn-descargar { color: inherit; text-decoration: none; }
     .btn-guardar, .btn-mas { background: none; border: none; cursor: pointer; color: inherit; padding: 0; font-size: inherit; line-height: 1; }
     .btn-guardar .bi-bookmark-fill { color: var(--rosa); }
     .btn-mas { font-size: 20px !important; color: var(--texto-suave); padding: 4px 6px; border-radius: 8px; }
@@ -98,6 +118,13 @@
     .btn-mas:hover { background: var(--rosa-suave); color: var(--texto); }
     .tiempo + .btn-mas { margin-left: 4px; }
     .descripcion { margin: 4px 0; font-size: 14px; }
+    .aviso-inicio { background: var(--rosa-suave); color: var(--rosa-oscuro); padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; }
+    .media-video { position: relative; margin-top: 8px; }
+    .media-video video { width: 100%; max-height: 600px; border-radius: 10px; background: #000; display: block; }
+    .chip-reel { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.55); color: #fff; text-decoration: none;
+                 font-size: 12px; font-weight: bold; padding: 4px 10px; border-radius: 20px; }
+    .etiquetados { margin: 2px 0 4px; font-size: 13px; color: var(--texto-suave); }
+    .etiquetados a, .mencion { color: var(--rosa-oscuro); text-decoration: none; font-weight: bold; }
     .vacio { text-align: center; color: var(--texto-suave); margin-top: 80px; }
     .vacio i { font-size: 70px; color: var(--rosa); }
     .vacio h2 { color: var(--texto); }

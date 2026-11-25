@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="{% if user.is_authenticated %}{{ user.perfil.tema|default:'auto' }}{% else %}auto{% endif %}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -20,6 +20,34 @@
     --texto: #4a2b3a;         /* texto: ciruela oscuro */
     --texto-suave: #a07a8b;   /* texto secundario */
     --rojo: #e0455f;          /* botón de cerrar sesión */
+}
+
+/* --- Modo oscuro: mismas variables, otros colores --- */
+html[data-tema="oscuro"] {
+    --fondo: #141015;
+    --tarjeta: #1f1a20;
+    --rosa-suave: #3a2431;
+    --borde: #3a2c35;
+    --rosa: #f06a96;
+    --rosa-oscuro: #ff8fb3;
+    --texto: #f5e8ef;
+    --texto-suave: #b79fac;
+    --rojo: #ff5c77;
+    color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+    html[data-tema="auto"] {
+        --fondo: #141015;
+        --tarjeta: #1f1a20;
+        --rosa-suave: #3a2431;
+        --borde: #3a2c35;
+        --rosa: #f06a96;
+        --rosa-oscuro: #ff8fb3;
+        --texto: #f5e8ef;
+        --texto-suave: #b79fac;
+        --rojo: #ff5c77;
+        color-scheme: dark;
+    }
 }
 
 * { box-sizing: border-box; }
@@ -207,6 +235,7 @@ body {
         <ul class="menu">
             <li><a href="{% url 'inicio' %}"><i class="bi bi-house-door-fill"></i> Inicio</a></li>
             <li><a href="{% url 'buscar' %}"><i class="bi bi-search"></i> Búsqueda</a></li>
+            <li><a href="{% url 'reels' %}"><i class="bi bi-camera-reels"></i> Reels</a></li>
             <li><a href="#"><i class="bi bi-send"></i> Mensajes</a></li>
             <li>
                 <a href="{% url 'notificaciones' %}" style="display: flex; align-items: center; justify-content: space-between;">
@@ -224,6 +253,7 @@ body {
             </li>
             <li><a href="{% url 'crear' %}"><i class="bi bi-plus-square"></i> Crear</a></li>
             <li><a href="{% url 'perfil' user.username %}"><i class="bi bi-person-circle"></i> Perfil</a></li>
+            <li><a href="{% url 'configuracion' %}"><i class="bi bi-gear"></i> Configuración</a></li>
             {% if user.is_staff %}
                 <li>
                     <a href="{% url 'moderacion' %}" style="justify-content: space-between;">
@@ -265,10 +295,7 @@ body {
                 <i class="bi bi-heart"></i>
                 <span class="badge-notis badge-mini js-badge-notis" {% if not notificaciones_no_leidas %}hidden{% endif %}>{{ notificaciones_no_leidas }}</span>
             </a>
-            <form action="{% url 'logout' %}" method="post" style="margin: 0;">
-                {% csrf_token %}
-                <button type="submit" title="Cerrar sesión" class="btn-salir-movil"><i class="bi bi-box-arrow-right"></i></button>
-            </form>
+            <a href="{% url 'configuracion' %}" title="Configuración"><i class="bi bi-gear"></i></a>
         </div>
     </header>
 
@@ -277,7 +304,7 @@ body {
         <a href="{% url 'inicio' %}" title="Inicio"><i class="bi bi-house-door{% if request.resolver_match.url_name == 'inicio' %}-fill{% endif %}"></i></a>
         <a href="{% url 'buscar' %}" title="Búsqueda"><i class="bi bi-search"></i></a>
         <a href="{% url 'crear' %}" title="Crear"><i class="bi bi-plus-square"></i></a>
-        <a href="{% url 'guardados' %}" title="Guardados"><i class="bi bi-bookmark"></i></a>
+        <a href="{% url 'reels' %}" title="Reels"><i class="bi bi-camera-reels"></i></a>
         <a href="{% url 'perfil' user.username %}" title="Perfil">
             {% if user.perfil.foto %}<img src="{{ user.perfil.foto.url }}" alt="" class="avatar-barra">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
         </a>
@@ -362,7 +389,7 @@ body {
         const enNotificaciones = window.location.pathname === URL_NOTIS;
         let ultimoId = 0;
 
-        const ICONOS = { like: 'bi-heart-fill', comentario: 'bi-chat-fill', seguir: 'bi-person-plus-fill' };
+        const ICONOS = { like: 'bi-heart-fill', comentario: 'bi-chat-fill', seguir: 'bi-person-plus-fill', etiqueta: 'bi-tag-fill', mencion: 'bi-at' };
 
         function mostrarAviso(n) {
             // Ventanita en la esquina inferior derecha (todo con textContent para no inyectar HTML)
@@ -557,7 +584,18 @@ body {
             const b = document.createElement('strong');
             b.textContent = c.usuario;
             a.appendChild(b);
-            p.append(a, ' ' + c.texto);
+            p.append(a, ' ');
+            c.texto.split(/(@[A-Za-z0-9._]+)/).forEach(parte => {
+                if (/^@[A-Za-z0-9._]+$/.test(parte)) {
+                    const m = document.createElement('a');
+                    m.className = 'mencion';
+                    m.href = '/perfil/' + encodeURIComponent(parte.slice(1)) + '/';
+                    m.textContent = parte;
+                    p.appendChild(m);
+                } else {
+                    p.appendChild(document.createTextNode(parte));
+                }
+            });
             if (estilo === 'detalle') {
                 const h = document.createElement('span');
                 h.className = 'hace';

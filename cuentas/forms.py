@@ -4,7 +4,7 @@ from django.contrib.auth import password_validation
 from django.contrib.auth.models import User
 from .models import Perfil
 from datetime import date
-from .imagenes import procesar_imagen, MENSAJE_FORMATO
+from .imagenes import procesar_imagen, MENSAJE_FORMATO, es_video, validar_video
 from .models import Publicacion
 
 class RegistroForm(forms.ModelForm):
@@ -127,15 +127,54 @@ class RegistroForm(forms.ModelForm):
         return user
 
 class PublicacionForm(forms.ModelForm):
+    """Una publicación lleva UNA foto o UN video, descripción y personas etiquetadas."""
+    archivo = forms.FileField(required=True, error_messages={'required': 'Selecciona una foto o un video para publicar.'})
+    es_reel = forms.BooleanField(required=False)
+    etiquetar = forms.CharField(required=False, max_length=300)
+
     class Meta:
         model = Publicacion
-        fields = ['imagen', 'descripcion']  # Los dos campos que el usuario va a rellenar
-        error_messages = {
-            'imagen': {'invalid_image': MENSAJE_FORMATO, 'required': 'Selecciona una foto para publicar.'},
-        }
+        fields = ['descripcion']
 
-    def clean_imagen(self):
-        return procesar_imagen(self.cleaned_data.get('imagen'))
+    def __init__(self, *args, autor=None, **kwargs):
+        self.autor = autor
+        super().__init__(*args, **kwargs)
+
+    def clean_archivo(self):
+        archivo = self.cleaned_data.get('archivo')
+        if archivo and es_video(archivo):
+            self.tipo_archivo = 'video'
+            return validar_video(archivo)
+        self.tipo_archivo = 'imagen'
+        return procesar_imagen(archivo)
+
+    def clean_etiquetar(self):
+        """Convierte '@monse, juan' en la lista de usuarios a etiquetar."""
+        texto = self.cleaned_data.get('etiquetar', '')
+        nombres = {n.lower() for n in re.findall(r'@?([A-Za-z0-9._]+)', texto)}
+        usuarios = []
+        for nombre in nombres:
+            usuario = User.objects.filter(username__iexact=nombre).first()
+            if usuario:
+                usuarios.append(usuario)
+        encontrados = {u.username.lower() for u in usuarios}
+        faltan = sorted(nombres - encontrados)
+        if faltan:
+            raise forms.ValidationError("No existe: " + ", ".join('@' + n for n in faltan))
+        return [u for u in usuarios if u != self.autor]
+
+    def save(self, commit=True):
+        publicacion = super().save(commit=False)
+        if self.tipo_archivo == 'video':
+            publicacion.video = self.cleaned_data['archivo']
+            publicacion.es_reel = self.cleaned_data.get('es_reel', False)
+        else:
+            publicacion.imagen = self.cleaned_data['archivo']
+            publicacion.es_reel = False
+        if commit:
+            publicacion.save()
+            publicacion.etiquetados.set(self.cleaned_data.get('etiquetar', []))
+        return publicacion
 
 
 # ---------- Editar perfil ----------

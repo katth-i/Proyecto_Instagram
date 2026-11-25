@@ -1,0 +1,82 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}Tu actividad - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="act-pagina">
+    <div class="act-cabecera">
+        <a href="{% url 'configuracion' %}" class="volver"><i class="bi bi-arrow-left"></i></a>
+        <h2>Tu actividad</h2>
+    </div>
+    <div class="act-tabs">
+        <a href="{% url 'actividad' %}" {% if seccion == 'likes' %}class="activa"{% endif %}><i class="bi bi-heart"></i> Me gusta</a>
+        <a href="{% url 'actividad_comentarios' %}" {% if seccion == 'comentarios' %}class="activa"{% endif %}><i class="bi bi-chat"></i> Comentarios</a>
+    </div>
+
+    {% if seccion == 'likes' %}
+        <p class="act-intro">Publicaciones a las que les diste me gusta ❤️</p>
+        {% if publicaciones %}
+            <div class="cuadricula">
+                {% for p in publicaciones %}
+                    <a href="{% url 'publicacion' p.id %}" class="celda">
+                        {% if p.miniatura_url %}<img src="{{ p.miniatura_url }}" alt="">{% else %}<video src="{{ p.video_url }}" muted preload="metadata"></video>{% endif %}
+                        {% if p.es_video %}<i class="bi bi-play-fill icono-video"></i>{% endif %}
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="vacio">Todavía no le diste me gusta a ninguna publicación.</p>
+        {% endif %}
+    {% else %}
+        <p class="act-intro">Comentarios que escribiste 💬</p>
+        {% for c in comentarios %}
+            <div class="act-comentario" id="com-{{ c.id }}">
+                <a href="{% url 'publicacion' c.publicacion.id %}" class="mini">
+                    {% if c.publicacion.miniatura_url %}<img src="{{ c.publicacion.miniatura_url }}" alt="">{% else %}<i class="bi bi-camera-video"></i>{% endif %}
+                </a>
+                <div class="act-texto">
+                    <p>En la publicación de <strong>{{ c.publicacion.user.username }}</strong></p>
+                    <p class="cita">"{{ c.texto }}"</p>
+                    <span class="hace">hace {{ c.creado_el|timesince }}</span>
+                </div>
+                <form action="{% url 'eliminar_comentario' c.id %}" method="post" onsubmit="return confirm('¿Eliminar este comentario?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'actividad_comentarios' %}">
+                    <button type="submit" class="btn-borrar" title="Eliminar comentario"><i class="bi bi-trash3"></i></button>
+                </form>
+            </div>
+        {% empty %}
+            <p class="vacio">Todavía no escribiste comentarios.</p>
+        {% endfor %}
+    {% endif %}
+</div>
+
+<style>
+    .act-pagina { width: 100%; max-width: 760px; }
+    .act-cabecera { display: flex; align-items: center; gap: 14px; }
+    .act-cabecera h2 { margin: 0; }
+    .volver { color: var(--texto); font-size: 22px; }
+    .act-tabs { display: flex; border-bottom: 1px solid var(--borde); margin: 16px 0 10px; }
+    .act-tabs a { flex: 1; text-align: center; padding: 12px; color: var(--texto-suave); text-decoration: none; font-weight: bold; }
+    .act-tabs a.activa { color: var(--rosa); border-bottom: 2px solid var(--rosa); margin-bottom: -1px; }
+    .act-intro { color: var(--texto-suave); font-size: 14px; }
+    .cuadricula { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .celda { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: var(--rosa-suave); }
+    .celda img, .celda video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .icono-video { position: absolute; top: 6px; right: 8px; color: #fff; font-size: 22px; text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+    .act-comentario { display: flex; align-items: center; gap: 12px; background: var(--tarjeta); border: 1px solid var(--borde);
+                      border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+    .mini { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: var(--rosa-suave);
+            display: flex; align-items: center; justify-content: center; color: var(--rosa); font-size: 22px; }
+    .mini img { width: 100%; height: 100%; object-fit: cover; }
+    .act-texto { flex: 1; min-width: 0; font-size: 14px; }
+    .act-texto p { margin: 0; }
+    .cita { color: var(--texto); margin-top: 2px !important; word-wrap: break-word; }
+    .hace { color: var(--texto-suave); font-size: 12px; }
+    .act-comentario form { margin: 0; }
+    .btn-borrar { background: none; border: none; color: var(--texto-suave); font-size: 18px; cursor: pointer; padding: 8px; border-radius: 8px; }
+    .btn-borrar:hover { color: var(--rojo); background: var(--rosa-suave); }
+    .vacio { text-align: center; color: var(--texto-suave); margin-top: 40px; }
+    @media (max-width: 767px) { .cuadricula { gap: 2px; } }
+</style>
+{% endblock %}

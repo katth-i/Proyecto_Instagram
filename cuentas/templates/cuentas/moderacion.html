@@ -14,7 +14,7 @@
     {% for caso in casos %}
         {% with p=caso.publicacion %}
         <article class="caso">
-            <a href="{% url 'publicacion' p.id %}" class="caso-foto"><img src="{{ p.imagen.url }}" alt=""></a>
+            <a href="{% url 'publicacion' p.id %}" class="caso-foto">{% if p.miniatura_url %}<img src="{{ p.miniatura_url }}" alt="">{% else %}<video src="{{ p.video_url }}" muted preload="metadata" style="width:150px;height:150px;object-fit:cover;border-radius:10px;"></video>{% endif %}</a>
             <div class="caso-info">
                 <p class="caso-autor">
                     Publicado por <a href="{% url 'perfil' p.user.username %}"><strong>{{ p.user.username }}</strong></a>
@@ -63,7 +63,7 @@
     .intro { color: var(--texto-suave); font-size: 14px; margin: 4px 0 18px; }
     .aviso { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; }
     .aviso-success { background: var(--rosa-suave); color: var(--rosa-oscuro); }
-    .aviso-error { background: #fde2e6; color: var(--rojo); }
+    .aviso-error { background: var(--rosa-suave); color: var(--rojo); }
     .caso { display: flex; gap: 18px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
     .caso-foto img { width: 150px; height: 150px; object-fit: cover; border-radius: 10px; display: block; }
     .caso-info { flex: 1; min-width: 0; font-size: 14px; }
@@ -71,7 +71,7 @@
     .caso-autor a { color: inherit; text-decoration: none; }
     .caso-desc { color: var(--texto-suave); font-style: italic; }
     .caso-total { color: var(--rojo); font-weight: bold; }
-    .estado-oculta { margin-left: 6px; background: #fde2e6; color: var(--rojo); padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+    .estado-oculta { margin-left: 6px; background: var(--rosa-suave); color: var(--rojo); padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: bold; }
     .motivos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .motivo { background: var(--rosa-suave); color: var(--rosa-oscuro); padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
     details { margin-bottom: 10px; color: var(--texto-suave); }

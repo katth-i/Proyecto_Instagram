@@ -13,12 +13,17 @@
 
     <!-- ===== CABECERA DEL PERFIL ===== -->
     <header class="perfil-cabecera">
-        <div class="perfil-foto">
+        <div class="perfil-foto-envoltura">
+            {% if nota %}<span class="perfil-nota">{{ nota.texto }}</span>{% endif %}
+            {% if tiene_historia %}<a href="{% url 'ver_historias' usuario_perfil.username %}" title="Ver historias">{% endif %}
+        <div class="perfil-foto {% if tiene_historia %}con-historia{% endif %}">
             {% if perfil and perfil.foto %}
                 <img src="{{ perfil.foto.url }}" alt="Foto de {{ usuario_perfil.username }}">
             {% else %}
                 <i class="bi bi-person-circle"></i>
             {% endif %}
+        </div>
+            {% if tiene_historia %}</a>{% endif %}
         </div>
 
         <div class="perfil-info">
@@ -46,7 +51,7 @@
             </div>
 
             <ul class="perfil-stats">
-                <li><strong>{{ publicaciones|length }}</strong> publicaciones</li>
+                <li><strong>{{ num_publicaciones }}</strong> publicaciones</li>
                 <li><a href="{% url 'seguidores' usuario_perfil.username %}"><strong>{{ num_seguidores }}</strong> seguidores</a></li>
                 <li><a href="{% url 'seguidos' usuario_perfil.username %}"><strong>{{ num_seguidos }}</strong> seguidos</a></li>
             </ul>
@@ -68,16 +73,18 @@
 
     <!-- ===== PESTAÑA ===== -->
     <div class="perfil-tabs">
-        <span class="activa"><i class="bi bi-grid-3x3"></i> PUBLICACIONES</span>
+        <a href="?tab=publicaciones" {% if pestana == 'publicaciones' %}class="activa"{% endif %}><i class="bi bi-grid-3x3"></i> PUBLICACIONES</a>
+        <a href="?tab=reels" {% if pestana == 'reels' %}class="activa"{% endif %}><i class="bi bi-camera-reels"></i> REELS</a>
+        <a href="?tab=etiquetadas" {% if pestana == 'etiquetadas' %}class="activa"{% endif %}><i class="bi bi-person-square"></i> ETIQUETADAS</a>
         {% if es_mi_perfil %}
             <a href="{% url 'guardados' %}"><i class="bi bi-bookmark"></i> GUARDADOS</a>
         {% endif %}
     </div>
 
     <!-- ===== CUADRÍCULA DE FOTOS ===== -->
-    {% if publicaciones or es_mi_perfil %}
+    {% if publicaciones or es_mi_perfil and pestana == 'publicaciones' %}
         <div class="cuadricula">
-            {% if es_mi_perfil %}
+            {% if es_mi_perfil and pestana == 'publicaciones' %}
                 <!-- Primera celda: agregar publicación (solo en mi perfil) -->
                 <a href="{% url 'crear' %}" class="celda celda-nueva" title="Nueva publicación">
                     <i class="bi bi-plus-lg"></i>
@@ -86,7 +93,8 @@
             {% endif %}
             {% for publicacion in publicaciones %}
                 <a href="{% url 'publicacion' publicacion.id %}" class="celda">
-                    <img src="{{ publicacion.imagen.url }}" alt="Publicación de {{ usuario_perfil.username }}">
+                    {% if publicacion.miniatura_url %}<img src="{{ publicacion.miniatura_url }}" alt="">{% else %}<video src="{{ publicacion.video_url }}" muted preload="metadata"></video>{% endif %}
+                    {% if publicacion.es_reel %}<i class="bi bi-camera-reels icono-tipo"></i>{% elif publicacion.es_video %}<i class="bi bi-play-fill icono-tipo"></i>{% endif %}
                     {% if publicacion.oculta %}<span class="etiqueta-oculta"><i class="bi bi-eye-slash"></i> Oculta</span>{% endif %}
                     <!-- Capa que aparece al pasar el mouse -->
                     <div class="celda-capa">
@@ -99,11 +107,11 @@
     {% else %}
         <div class="vacio">
             <i class="bi bi-camera"></i>
-            {% if es_mi_perfil %}
+            {% if es_mi_perfil and pestana == 'publicaciones' %}
                 <h3>Aún no has compartido fotos</h3>
                 <p><a href="{% url 'crear' %}">Sube tu primera publicación</a></p>
             {% else %}
-                <h3>Todavía no hay publicaciones</h3>
+                <h3>{% if pestana == 'reels' %}Todavía no hay reels{% elif pestana == 'etiquetadas' %}Nadie ha etiquetado a {{ usuario_perfil.username }} todavía{% else %}Todavía no hay publicaciones{% endif %}</h3>
             {% endif %}
         </div>
     {% endif %}
@@ -226,9 +234,14 @@
 
     .aviso { padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 14px; }
     .aviso-success { background: var(--rosa-suave); color: var(--rosa-oscuro); }
-    .aviso-error { background: #fde2e6; color: var(--rojo); }
+    .aviso-error { background: var(--rosa-suave); color: var(--rojo); }
 
     /* Cabecera */
+    .perfil-foto-envoltura { position: relative; flex-shrink: 0; }
+    .perfil-foto.con-historia { background: linear-gradient(45deg, #f9ce34, #ee2a7b, #e75480) !important; padding: 5px !important; }
+    .perfil-nota { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); z-index: 2; max-width: 150px;
+                   background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 5px 10px; font-size: 12px;
+                   text-align: center; box-shadow: 0 2px 8px rgba(74,43,58,.15); color: var(--texto); }
     .perfil-cabecera { display: flex; align-items: center; gap: 60px; padding: 10px 40px 40px; }
     .perfil-foto { width: 150px; height: 150px; flex-shrink: 0; border-radius: 50%; padding: 4px;
                    background: linear-gradient(45deg, var(--rosa), #ffb3c9); }
@@ -263,7 +276,7 @@
     .etiqueta-oculta { position: absolute; top: 8px; left: 8px; background: rgba(224, 69, 95, .9); color: #fff;
                        font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 20px; }
     .perfil-tabs span { padding: 14px 0; font-size: 12px; letter-spacing: 1px; color: var(--texto-suave); }
-    .perfil-tabs .activa { color: var(--rosa); border-top: 2px solid var(--rosa); margin-top: -1px; font-weight: bold; }
+    .perfil-tabs .activa, .perfil-tabs a.activa { color: var(--rosa); border-top: 2px solid var(--rosa); margin-top: -1px; font-weight: bold; }
 
     /* Cuadrícula 3 columnas */
     .cuadricula { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
@@ -301,5 +314,10 @@
         .celda-nueva span { font-size: 11px; }
         .celda-capa { display: none; }
     }
+
+    .celda video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .icono-tipo { position: absolute; top: 6px; right: 8px; color: #fff; font-size: 20px; text-shadow: 0 1px 4px rgba(0,0,0,.6); z-index: 1; }
+    .perfil-tabs { flex-wrap: wrap; }
+    @media (max-width: 767px) { .perfil-tabs { gap: 14px !important; } .perfil-tabs a { font-size: 0 !important; } .perfil-tabs a i { font-size: 20px; } }
 </style>
 {% endblock %}

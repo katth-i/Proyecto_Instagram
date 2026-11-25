@@ -1,0 +1,96 @@
+<!-- ===== Historias y notas (parte de arriba del inicio) ===== -->
+<div class="barra-historias">
+    {% for item in barra %}
+        <div class="hist-item">
+            <!-- Nota (globito de texto) -->
+            {% if item.es_yo %}
+                <button type="button" class="hist-nota {% if not item.nota %}hist-nota-vacia{% endif %}" id="abrir-nota" title="Tu nota">
+                    {% if item.nota %}{{ item.nota }}{% else %}+ Nota{% endif %}
+                </button>
+            {% elif item.nota %}
+                <span class="hist-nota">{{ item.nota }}</span>
+            {% endif %}
+
+            <!-- Círculo con anillo -->
+            {% if item.tiene_historias %}
+                <a href="{% url 'ver_historias' item.usuario.username %}"
+                   class="hist-anillo {% if item.mejores and item.sin_ver %}anillo-mejores{% elif item.sin_ver %}anillo-nuevo{% else %}anillo-visto{% endif %}">
+            {% elif item.es_yo %}
+                <a href="{% url 'crear_historia' %}" class="hist-anillo anillo-ninguno">
+            {% else %}
+                <a href="{% url 'perfil' item.usuario.username %}" class="hist-anillo anillo-ninguno">
+            {% endif %}
+                {% if item.usuario.perfil.foto %}
+                    <img src="{{ item.usuario.perfil.foto.url }}" alt="">
+                {% else %}
+                    <i class="bi bi-person-circle"></i>
+                {% endif %}
+            </a>
+            {% if item.es_yo %}
+                <a href="{% url 'crear_historia' %}" class="hist-mas" title="Nueva historia"><i class="bi bi-plus"></i></a>
+            {% endif %}
+            <span class="hist-nombre">{% if item.es_yo %}Tu historia{% else %}{{ item.usuario.username }}{% endif %}</span>
+        </div>
+    {% endfor %}
+</div>
+
+<!-- Ventana para escribir mi nota -->
+<div id="modal-nota" class="modal-fondo" hidden>
+    <form class="modal-caja caja-nota" action="{% url 'guardar_nota' %}" method="post">
+        {% csrf_token %}
+        <p class="modal-titulo" style="margin-top: 20px;">📝 Tu nota</p>
+        <p class="modal-sub">Comparte lo que piensas. La verán tus seguidores durante 24 horas.</p>
+        <div class="nota-campo">
+            <input type="text" name="texto" id="texto-nota" maxlength="60" placeholder="¿Qué estás pensando?" value="{{ mi_nota.texto|default:'' }}" autocomplete="off">
+            <span id="contador-nota">0/60</span>
+        </div>
+        <div style="padding: 0 20px 10px;">{% include 'cuentas/_emojis.html' with destino='texto-nota' %}</div>
+        <button type="submit" class="modal-btn" style="color: var(--rosa); font-weight: bold;">Compartir</button>
+        {% if mi_nota %}<button type="submit" class="modal-btn modal-peligro" onclick="document.getElementById('texto-nota').value='';">Eliminar nota</button>{% endif %}
+        <button type="button" class="modal-btn" id="cerrar-nota">Cancelar</button>
+    </form>
+</div>
+
+<style>
+    .barra-historias { display: flex; gap: 14px; overflow-x: auto; padding: 34px 6px 12px; margin-bottom: 16px; scrollbar-width: none;
+                       background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; }
+    .barra-historias::-webkit-scrollbar { display: none; }
+    .hist-item { position: relative; display: flex; flex-direction: column; align-items: center; width: 74px; flex-shrink: 0; }
+    .hist-anillo { width: 66px; height: 66px; border-radius: 50%; padding: 3px; display: block; }
+    .anillo-nuevo { background: linear-gradient(45deg, #f9ce34, #ee2a7b, #e75480); }
+    .anillo-mejores { background: #1fb954; }
+    .anillo-visto { background: var(--borde); }
+    .anillo-ninguno { background: transparent; }
+    .hist-anillo img, .hist-anillo > i { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--tarjeta); object-fit: cover; display: block; }
+    .hist-anillo > i { font-size: 54px; line-height: 54px; color: var(--rosa); background: var(--tarjeta); text-align: center; }
+    .hist-mas { position: absolute; top: 50px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--rosa);
+                color: #fff; display: flex; align-items: center; justify-content: center; border: 2px solid var(--tarjeta);
+                text-decoration: none; font-size: 16px; }
+    .hist-nombre { font-size: 12px; margin-top: 4px; max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto); }
+    .hist-nota { position: absolute; top: -28px; left: 50%; transform: translateX(-50%); z-index: 2; max-width: 96px;
+                 background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; padding: 4px 8px;
+                 font-size: 11px; line-height: 1.25; text-align: center; box-shadow: 0 2px 8px rgba(74,43,58,.12);
+                 overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: inherit; }
+    button.hist-nota { cursor: pointer; }
+    .hist-nota-vacia { color: var(--texto-suave); }
+    .caja-nota { width: 380px; }
+    .nota-campo { position: relative; margin: 0 20px 8px; }
+    .nota-campo input { width: 100%; padding: 12px 56px 12px 14px; border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo);
+                        color: var(--texto); font-size: 15px; font-family: inherit; }
+    .nota-campo input:focus { outline: none; border-color: var(--rosa); }
+    #contador-nota { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--texto-suave); }
+</style>
+
+<script>
+(function () {
+    const modal = document.getElementById('modal-nota');
+    const abrir = document.getElementById('abrir-nota');
+    const campo = document.getElementById('texto-nota');
+    const contador = document.getElementById('contador-nota');
+    const contar = () => contador.textContent = campo.value.length + '/60';
+    if (abrir) abrir.addEventListener('click', () => { modal.hidden = false; contar(); campo.focus(); });
+    document.getElementById('cerrar-nota').addEventListener('click', () => modal.hidden = true);
+    modal.addEventListener('click', ev => { if (ev.target === modal) modal.hidden = true; });
+    campo.addEventListener('input', contar);
+})();
+</script>

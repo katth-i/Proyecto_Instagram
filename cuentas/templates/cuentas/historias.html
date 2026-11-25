@@ -1,0 +1,196 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}Historias de {{ usuario_historia.username }} - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="visor" id="visor"
+     data-inicio="{{ inicio }}"
+     data-salir="{% url 'inicio' %}"
+     data-siguiente="{% if siguiente %}{% url 'ver_historias' siguiente %}{% endif %}">
+
+    <div class="visor-caja">
+        <!-- Barras de progreso -->
+        <div class="progresos">
+            {% for h in historias %}<div class="progreso"><div class="relleno"></div></div>{% endfor %}
+        </div>
+
+        <!-- Cabecera -->
+        <div class="visor-cabecera">
+            <a href="{% url 'perfil' usuario_historia.username %}" class="visor-autor">
+                {% if usuario_historia.perfil.foto %}<img src="{{ usuario_historia.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
+                <strong>{{ usuario_historia.username }}</strong>
+                <span class="visor-hace" id="visor-hace"></span>
+                <span class="visor-mejores" id="visor-mejores" hidden><i class="bi bi-star-fill"></i></span>
+            </a>
+            <div class="visor-botones">
+                <button type="button" id="btn-pausa" title="Pausar"><i class="bi bi-pause-fill"></i></button>
+                <button type="button" id="btn-sonido" title="Sonido" hidden><i class="bi bi-volume-mute-fill"></i></button>
+                <a href="{% url 'inicio' %}" title="Cerrar"><i class="bi bi-x-lg"></i></a>
+            </div>
+        </div>
+
+        <!-- Historias -->
+        {% for h in historias %}
+            <div class="diapo" data-id="{{ h.id }}" data-video="{{ h.es_video|yesno:'1,' }}"
+                 data-hace="{{ h.creado_el|timesince }}" data-mejores="{{ h.solo_mejores_amigos|yesno:'1,' }}"
+                 data-url-vista="{% url 'historia_vista' h.id %}">
+                {% if h.es_video %}
+                    <video src="{{ h.video_url }}" playsinline muted preload="auto"></video>
+                {% else %}
+                    <img src="{{ h.imagen.url }}" alt="">
+                {% endif %}
+                {% if h.texto %}<p class="diapo-texto">{{ h.texto }}</p>{% endif %}
+
+                {% if es_mia %}
+                    <div class="diapo-pie">
+                        <details class="vistas">
+                            <summary><i class="bi bi-eye"></i> {{ h.lista_vistas|length }} vista{{ h.lista_vistas|length|pluralize }}</summary>
+                            <div>{% for n in h.lista_vistas %}<span>@{{ n }}</span>{% empty %}<span>Nadie la ha visto todavía</span>{% endfor %}</div>
+                        </details>
+                        <form action="{% url 'eliminar_historia' h.id %}" method="post" onsubmit="return confirm('¿Eliminar esta historia?');">
+                            {% csrf_token %}
+                            <button type="submit" title="Eliminar"><i class="bi bi-trash3"></i></button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+
+        <!-- Zonas para tocar: izquierda = anterior, derecha = siguiente -->
+        <button type="button" class="zona zona-izq" aria-label="Anterior"></button>
+        <button type="button" class="zona zona-der" aria-label="Siguiente"></button>
+    </div>
+</div>
+
+<style>
+    .visor { position: fixed; inset: 0; z-index: 400; background: #0d0a0e; display: flex; align-items: center; justify-content: center; }
+    .visor-caja { position: relative; width: 100%; max-width: 420px; height: 100%; max-height: 100vh; aspect-ratio: 9 / 16;
+                  background: #000; overflow: hidden; border-radius: 12px; }
+    .progresos { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 5; display: flex; gap: 4px; }
+    .progreso { flex: 1; height: 3px; background: rgba(255,255,255,.35); border-radius: 3px; overflow: hidden; }
+    .relleno { height: 100%; width: 0; background: #fff; }
+    .visor-cabecera { position: absolute; top: 20px; left: 12px; right: 12px; z-index: 6; display: flex; align-items: center; justify-content: space-between; }
+    .visor-autor { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+    .visor-autor img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+    .visor-autor > i { font-size: 34px; line-height: 1; }
+    .visor-hace { color: rgba(255,255,255,.8); font-size: 13px; }
+    .visor-mejores { width: 20px; height: 20px; border-radius: 50%; background: #1fb954; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+    .visor-mejores[hidden] { display: none; }
+    .visor-botones { display: flex; gap: 14px; align-items: center; }
+    .visor-botones button, .visor-botones a { background: none; border: none; color: #fff; font-size: 22px; cursor: pointer; text-decoration: none; }
+    .visor-botones [hidden] { display: none; }
+    .diapo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+    .diapo.activa { display: flex; }
+    .diapo img, .diapo video { width: 100%; height: 100%; object-fit: contain; }
+    .diapo-texto { position: absolute; left: 16px; right: 16px; bottom: 16%; margin: 0; color: #fff; font-size: 20px; font-weight: bold;
+                   text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.8); word-wrap: break-word; }
+    .zona { position: absolute; top: 70px; bottom: 70px; width: 35%; z-index: 4; background: none; border: none; cursor: pointer; }
+    .zona-izq { left: 0; }
+    .zona-der { right: 0; width: 65%; }
+    .diapo-pie { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; display: flex; align-items: flex-end; justify-content: space-between;
+                 padding: 14px; background: linear-gradient(transparent, rgba(0,0,0,.6)); color: #fff; }
+    .diapo-pie form { margin: 0; }
+    .diapo-pie button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; }
+    .vistas summary { cursor: pointer; font-size: 14px; list-style: none; }
+    .vistas div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-width: 280px; font-size: 13px; }
+    .vistas span { background: rgba(255,255,255,.15); padding: 2px 8px; border-radius: 12px; }
+    @media (max-width: 767px) { .visor-caja { border-radius: 0; max-width: 100%; } }
+</style>
+
+<script>
+(function () {
+    const visor = document.getElementById('visor');
+    const diapos = [...visor.querySelectorAll('.diapo')];
+    const rellenos = [...visor.querySelectorAll('.relleno')];
+    const DURACION_FOTO = 5000;   // 5 segundos por foto
+    let actual = Number(visor.dataset.inicio) || 0;
+    let inicioTiempo = 0, transcurrido = 0, duracion = DURACION_FOTO, pausado = false, conSonido = false, timer = null;
+
+    function csrf() {
+        const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    function mostrar(i) {
+        if (i < 0) i = 0;
+        if (i >= diapos.length) return terminar();
+        diapos.forEach(d => { d.classList.remove('activa'); const v = d.querySelector('video'); if (v) v.pause(); });
+        actual = i;
+        const d = diapos[i];
+        d.classList.add('activa');
+        rellenos.forEach((r, j) => r.style.width = j < i ? '100%' : '0');
+        document.getElementById('visor-hace').textContent = 'hace ' + d.dataset.hace;
+        document.getElementById('visor-mejores').hidden = !d.dataset.mejores;
+        document.getElementById('btn-sonido').hidden = !d.dataset.video;
+
+        // Marcar como vista
+        fetch(d.dataset.urlVista, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } }).catch(() => {});
+
+        transcurrido = 0;
+        const video = d.querySelector('video');
+        if (video) {
+            video.currentTime = 0;
+            video.muted = !conSonido;
+            const arrancar = () => { duracion = (video.duration || 15) * 1000; video.play().catch(() => {}); reanudar(); };
+            if (video.readyState >= 1) arrancar(); else video.onloadedmetadata = arrancar;
+        } else {
+            duracion = DURACION_FOTO;
+            reanudar();
+        }
+    }
+
+    function reanudar() {
+        pausado = false;
+        document.querySelector('#btn-pausa i').className = 'bi bi-pause-fill';
+        inicioTiempo = performance.now() - transcurrido;
+        cancelAnimationFrame(timer);
+        const paso = (t) => {
+            if (pausado) return;
+            transcurrido = t - inicioTiempo;
+            rellenos[actual].style.width = Math.min(100, transcurrido / duracion * 100) + '%';
+            if (transcurrido >= duracion) return mostrar(actual + 1);
+            timer = requestAnimationFrame(paso);
+        };
+        timer = requestAnimationFrame(paso);
+        const v = diapos[actual].querySelector('video'); if (v) v.play().catch(() => {});
+    }
+
+    function pausar() {
+        pausado = true;
+        cancelAnimationFrame(timer);
+        document.querySelector('#btn-pausa i').className = 'bi bi-play-fill';
+        const v = diapos[actual].querySelector('video'); if (v) v.pause();
+    }
+
+    function terminar() {
+        window.location.href = visor.dataset.siguiente || visor.dataset.salir;
+    }
+
+    let mantenido = false;   // si se mantuvo presionado, el clic solo reanuda
+    visor.querySelector('.zona-izq').addEventListener('click', () => { if (mantenido) { mantenido = false; return reanudar(); } mostrar(actual - 1); });
+    visor.querySelector('.zona-der').addEventListener('click', () => { if (mantenido) { mantenido = false; return reanudar(); } mostrar(actual + 1); });
+    document.getElementById('btn-pausa').addEventListener('click', () => pausado ? reanudar() : pausar());
+    document.getElementById('btn-sonido').addEventListener('click', () => {
+        conSonido = !conSonido;
+        const v = diapos[actual].querySelector('video'); if (v) v.muted = !conSonido;
+        document.querySelector('#btn-sonido i').className = 'bi ' + (conSonido ? 'bi-volume-up-fill' : 'bi-volume-mute-fill');
+    });
+    // Mantener presionado = pausa (como Instagram)
+    visor.querySelectorAll('.zona').forEach(z => {
+        let presion;
+        z.addEventListener('pointerdown', () => { mantenido = false; presion = setTimeout(() => { mantenido = true; pausar(); }, 250); });
+        z.addEventListener('pointerup', () => clearTimeout(presion));
+    });
+    // Abrir la lista de vistas pausa la historia
+    visor.querySelectorAll('.vistas').forEach(d => d.addEventListener('toggle', () => d.open ? pausar() : reanudar()));
+    document.addEventListener('keydown', ev => {
+        if (ev.key === 'ArrowRight') mostrar(actual + 1);
+        if (ev.key === 'ArrowLeft') mostrar(actual - 1);
+        if (ev.key === 'Escape') window.location.href = visor.dataset.salir;
+        if (ev.key === ' ') { ev.preventDefault(); pausado ? reanudar() : pausar(); }
+    });
+
+    mostrar(actual);
+})();
+</script>
+{% endblock %}

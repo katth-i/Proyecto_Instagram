@@ -1,0 +1,46 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}Cambiar contraseña - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="cc-card">
+    <div class="cc-cabecera">
+        <a href="{% url 'configuracion' %}" class="volver"><i class="bi bi-arrow-left"></i></a>
+        <h2>Cambiar contraseña</h2>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<p class="error">{{ form.non_field_errors.0 }}</p>{% endif %}
+        <label class="campo">Contraseña actual
+            <input type="password" name="old_password" required autocomplete="current-password">
+        </label>
+        {% for e in form.old_password.errors %}<p class="error">{{ e }}</p>{% endfor %}
+        <label class="campo">Nueva contraseña
+            <input type="password" name="new_password1" required autocomplete="new-password">
+        </label>
+        {% for e in form.new_password1.errors %}<p class="error">{{ e }}</p>{% endfor %}
+        <p class="ayuda">Mínimo 8 caracteres, que no sea muy común ni solo números.</p>
+        <label class="campo">Repite la nueva contraseña
+            <input type="password" name="new_password2" required autocomplete="new-password">
+        </label>
+        {% for e in form.new_password2.errors %}<p class="error">{{ e }}</p>{% endfor %}
+        <button type="submit" class="btn-guardar">Cambiar contraseña</button>
+    </form>
+</div>
+
+<style>
+    .cc-card { width: 100%; max-width: 460px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 22px; }
+    .cc-cabecera { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .cc-cabecera h2 { margin: 0; color: var(--rosa-oscuro); }
+    .volver { color: var(--texto); font-size: 22px; }
+    .campo { display: block; font-weight: bold; font-size: 14px; margin-bottom: 12px; }
+    .campo input { width: 100%; margin-top: 6px; padding: 10px 12px; background: var(--fondo); color: var(--texto);
+                   border: 1px solid var(--borde); border-radius: 10px; font-size: 15px; font-family: inherit; }
+    .campo input:focus { outline: none; border-color: var(--rosa); }
+    .ayuda { color: var(--texto-suave); font-size: 12px; margin: -6px 0 12px; }
+    .error { color: var(--rojo); font-size: 13px; margin: -6px 0 10px; }
+    .btn-guardar { width: 100%; padding: 12px; background: var(--rosa); color: #fff; border: none; border-radius: 10px;
+                   font-size: 16px; font-weight: bold; cursor: pointer; font-family: inherit; }
+    .btn-guardar:hover { background: var(--rosa-oscuro); }
+</style>
+{% endblock %}
