@@ -23,14 +23,14 @@
     .emoji-selector { position: relative; display: inline-block; }
     .emoji-boton { background: none; border: none; font-size: 22px; cursor: pointer; padding: 4px 6px; border-radius: 8px; line-height: 1; }
     .emoji-boton:hover { background: var(--rosa-suave); }
-    .emoji-panel { position: absolute; z-index: 50; bottom: calc(100% + 6px); left: 0; width: 300px;
+    .emoji-panel { position: fixed; z-index: 1000; width: min(300px, calc(100vw - 16px));
                    background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px;
                    box-shadow: 0 8px 24px rgba(74, 43, 58, 0.15); padding: 8px; }
     .emoji-tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--borde); padding-bottom: 6px; margin-bottom: 6px; }
     .emoji-tabs button { background: none; border: none; font-size: 18px; cursor: pointer; padding: 4px 6px; border-radius: 8px; opacity: .55; }
     .emoji-tabs button.activa, .emoji-tabs button:hover { opacity: 1; background: var(--rosa-suave); }
-    .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 190px; overflow-y: auto; }
-    .emoji-grid button { background: none; border: none; font-size: 22px; cursor: pointer; padding: 3px; border-radius: 6px; line-height: 1.2; }
+    .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 190px; overflow-y: auto; overflow-x: hidden; }
+    .emoji-grid button { background: none; border: none; font-size: 22px; cursor: pointer; padding: 3px; border-radius: 6px; line-height: 1.2; min-width: 0; }
     .emoji-grid button:hover { background: var(--rosa-suave); transform: scale(1.15); }
 </style>
 
@@ -78,6 +78,25 @@
         selector.querySelectorAll('.emoji-tabs button').forEach(t => t.classList.toggle('activa', t.dataset.cat === cat));
     }
 
+    function ubicar(selector) {
+        const boton = selector.querySelector('.emoji-boton').getBoundingClientRect();
+        const panel = selector.querySelector('.emoji-panel');
+        const ancho = panel.offsetWidth, alto = panel.offsetHeight, margen = 8;
+        let izquierda = Math.min(Math.max(boton.left, margen), window.innerWidth - ancho - margen);
+        let arriba = boton.top - alto - 6;                       // preferimos arriba del botón
+        if (arriba < margen) arriba = boton.bottom + 6;           // si no cabe, debajo
+        if (arriba + alto > window.innerHeight - margen) arriba = Math.max(margen, window.innerHeight - alto - margen);
+        panel.style.left = izquierda + 'px';
+        panel.style.top = arriba + 'px';
+    }
+    const cerrarTodos = () => document.querySelectorAll('.emoji-panel').forEach(p => p.hidden = true);
+    window.addEventListener('resize', cerrarTodos);
+    // Si se mueve la página, se cierra (pero no al deslizar dentro del propio panel de emojis)
+    window.addEventListener('scroll', ev => {
+        if (ev.target.closest && ev.target.closest('.emoji-panel')) return;
+        cerrarTodos();
+    }, true);
+
     document.addEventListener('click', function (ev) {
         const boton = ev.target.closest('.emoji-boton');
         const tab = ev.target.closest('.emoji-tabs button');
@@ -87,7 +106,7 @@
             const panel = selector.querySelector('.emoji-panel');
             const abrir = panel.hidden;
             document.querySelectorAll('.emoji-panel').forEach(p => p.hidden = true);  // cierra otros
-            if (abrir) { pintar(selector, 'caras'); panel.hidden = false; }
+            if (abrir) { pintar(selector, 'caras'); panel.hidden = false; ubicar(selector); }
             return;
         }
         // Clic fuera: cerrar
