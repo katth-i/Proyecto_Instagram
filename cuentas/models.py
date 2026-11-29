@@ -47,6 +47,11 @@ class Perfil(models.Model):
     # Apariencia elegida en Configuración
     TEMAS = [('auto', 'Automático (como el dispositivo)'), ('claro', 'Claro'), ('oscuro', 'Oscuro')]
     tema = models.CharField(max_length=10, choices=TEMAS, default='auto')
+    # Verificación del correo con un código de 6 dígitos
+    correo_verificado = models.BooleanField(default=False)
+    codigo_hash = models.CharField(max_length=128, blank=True)
+    codigo_creado_el = models.DateTimeField(null=True, blank=True)
+    codigo_intentos = models.PositiveSmallIntegerField(default=0)
 
     def __str__(self):
         return self.user.username
@@ -289,3 +294,75 @@ class Nota(models.Model):
 
     def __str__(self):
         return f"{self.user.username}: {self.texto}"
+
+
+
+# ======================= BLOQUEOS =======================
+
+class Bloqueo(models.Model):
+    """'bloqueador' bloqueó a 'bloqueado'. Ninguno de los dos ve el contenido del otro."""
+    bloqueador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='bloqueos_hechos')
+    bloqueado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='bloqueos_recibidos')
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['bloqueador', 'bloqueado'], name='bloqueo_unico')]
+
+    def __str__(self):
+        return f"{self.bloqueador.username} bloqueó a {self.bloqueado.username}"
+
+
+def ids_bloqueados(usuario):
+    """Ids de las personas con las que hay bloqueo, en cualquier sentido (yo las bloqueé o ellas a mí)."""
+    if not getattr(usuario, 'is_authenticated', False):
+        return set()
+    hechos = Bloqueo.objects.filter(bloqueador=usuario).values_list('bloqueado_id', flat=True)
+    recibidos = Bloqueo.objects.filter(bloqueado=usuario).values_list('bloqueador_id', flat=True)
+    return set(hechos) | set(recibidos)
+
+
+def hay_bloqueo(a, b):
+    return Bloqueo.objects.filter(
+        models.Q(bloqueador=a, bloqueado=b) | models.Q(bloqueador=b, bloqueado=a)
+    ).exists()
+
+
+# ======================= MENSAJES DIRECTOS =======================
+
+class Conversacion(models.Model):
+    """Chat entre dos personas. usuario1 siempre es el de id menor (así hay una sola por pareja)."""
+    usuario1 = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='conversaciones_1')
+    usuario2 = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='conversaciones_2')
+    actualizado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['usuario1', 'usuario2'], name='conversacion_unica')]
+
+    @classmethod
+    def entre(cls, a, b, crear=True):
+        u1, u2 = (a, b) if a.id < b.id else (b, a)
+        if crear:
+            return cls.objects.get_or_create(usuario1=u1, usuario2=u2)[0]
+        return cls.objects.filter(usuario1=u1, usuario2=u2).first()
+
+    def otro(self, usuario):
+        return self.usuario2 if self.usuario1_id == usuario.id else self.usuario1
+
+    def __str__(self):
+        return f"Chat {self.usuario1.username} ↔ {self.usuario2.username}"
+
+
+class Mensaje(models.Model):
+    conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name='mensajes')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='mensajes_enviados')
+    texto = models.TextField(max_length=1000, blank=True)
+    # Publicación compartida por mensaje (botón "Enviar" de una publicación)
+    publicacion = models.ForeignKey(Publicacion, on_delete=models.SET_NULL, null=True, blank=True, related_name='compartida_en')
+    leido = models.BooleanField(default=False)
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['creado_el']
+
+    def __str__(self):
+        return f"{self.autor.username}: {self.texto[:30]}"

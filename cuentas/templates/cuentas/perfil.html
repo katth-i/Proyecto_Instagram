@@ -47,6 +47,8 @@
                             </button>
                         </form>
                     {% endif %}
+                    <a href="{% url 'chat' usuario_perfil.username %}" class="btn-perfil">Enviar mensaje</a>
+                    <button type="button" class="btn-perfil btn-mas" id="abrir-mas" title="Más opciones"><i class="bi bi-three-dots"></i></button>
                 {% endif %}
             </div>
 
@@ -82,13 +84,19 @@
     </div>
 
     <!-- ===== CUADRÍCULA DE FOTOS ===== -->
-    {% if publicaciones or es_mi_perfil and pestana == 'publicaciones' %}
+    {% if publicaciones or es_mi_perfil and pestana != 'etiquetadas' %}
         <div class="cuadricula">
             {% if es_mi_perfil and pestana == 'publicaciones' %}
                 <!-- Primera celda: agregar publicación (solo en mi perfil) -->
                 <a href="{% url 'crear' %}" class="celda celda-nueva" title="Nueva publicación">
                     <i class="bi bi-plus-lg"></i>
                     <span>Nueva publicación</span>
+                </a>
+            {% elif es_mi_perfil and pestana == 'reels' %}
+                <!-- En la pestaña Reels: crear un reel -->
+                <a href="{% url 'crear' %}?reel=1" class="celda celda-nueva" title="Nuevo Reel">
+                    <i class="bi bi-camera-reels"></i>
+                    <span>Nuevo Reel</span>
                 </a>
             {% endif %}
             {% for publicacion in publicaciones %}
@@ -199,6 +207,58 @@
 </script>
 {% endif %}
 
+{% if not es_mi_perfil %}
+<!-- Hoja "⋯": bloquear, enviar mensaje, copiar enlace -->
+<div id="hoja-mas" class="hoja-fondo" hidden>
+    <div class="hoja" role="dialog" aria-modal="true">
+        <button type="button" class="hoja-cerrar" data-cerrar title="Cerrar"><i class="bi bi-x-lg"></i></button>
+        <div class="hoja-cabecera">
+            {% if perfil and perfil.foto %}<img src="{{ perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
+            <strong>{{ usuario_perfil.username }}</strong>
+        </div>
+        <button type="button" class="hoja-opcion hoja-peligro" id="pedir-bloqueo" style="border-bottom: 1px solid var(--borde);">
+            <span>Bloquear<small>No podrá ver tu perfil, ni escribirte, ni encontrarte.</small></span>
+            <i class="bi bi-slash-circle" style="color: var(--rojo);"></i>
+        </button>
+        <a href="{% url 'chat' usuario_perfil.username %}" class="hoja-opcion"><span>Enviar mensaje</span><i class="bi bi-send"></i></a>
+        <button type="button" class="hoja-opcion" id="copiar-enlace"><span>Copiar enlace del perfil</span><i class="bi bi-link-45deg"></i></button>
+        <button type="button" class="hoja-opcion" data-cerrar style="border-bottom: none;"><span>Cancelar</span></button>
+    </div>
+</div>
+
+<!-- Confirmación de bloqueo -->
+<div id="modal-bloquear" class="modal-fondo" hidden>
+    <div class="modal-caja" role="dialog" aria-modal="true">
+        <i class="bi bi-slash-circle modal-icono" style="color: var(--rojo);"></i>
+        <p class="modal-titulo">¿Bloquear a <strong>{{ usuario_perfil.username }}</strong>?</p>
+        <p class="modal-sub">No podrá encontrar tu perfil, ver tus publicaciones ni enviarte mensajes. Dejarán de seguirse. No le avisaremos que lo bloqueaste.</p>
+        <form action="{% url 'bloquear' usuario_perfil.username %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="modal-btn modal-peligro">Bloquear</button>
+        </form>
+        <button type="button" class="modal-btn" data-cerrar>Cancelar</button>
+    </div>
+</div>
+
+<script>
+(function () {
+    const hoja = document.getElementById('hoja-mas');
+    const confirmar = document.getElementById('modal-bloquear');
+    document.getElementById('abrir-mas').addEventListener('click', () => { hoja.hidden = false; });
+    [hoja, confirmar].forEach(v => v.addEventListener('click', ev => {
+        if (ev.target === v || ev.target.closest('[data-cerrar]')) v.hidden = true;
+    }));
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { hoja.hidden = true; confirmar.hidden = true; } });
+    document.getElementById('pedir-bloqueo').addEventListener('click', () => { hoja.hidden = true; confirmar.hidden = false; });
+    document.getElementById('copiar-enlace').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(location.origin + location.pathname); window.avisoSimple && avisoSimple('🔗 Enlace copiado'); }
+        catch (e) { window.avisoSimple && avisoSimple(location.href); }
+        hoja.hidden = true;
+    });
+})();
+</script>
+{% endif %}
+
 <style>
     /* Hoja de opciones estilo Instagram */
     .hoja-fondo { position: fixed; inset: 0; z-index: 200; background: rgba(74, 43, 58, 0.45);
@@ -227,6 +287,8 @@
                     color: #1a9a46; text-decoration: none; background: #e3f7ea; padding: 4px 12px; border-radius: 20px; }
     .link-mejores:hover { background: #cdf0d9; }
     #abrir-opciones .bi-chevron-down { font-size: 12px; margin-left: 2px; }
+    .btn-mas { padding-left: 10px; padding-right: 10px; }
+    .hoja-peligro small { font-weight: normal; }
 </style>
 
 <style>

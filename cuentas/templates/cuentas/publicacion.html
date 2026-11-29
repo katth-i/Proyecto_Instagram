@@ -61,6 +61,7 @@
                         <a href="{% url 'perfil' comentario.user.username %}"><strong>{{ comentario.user.username }}</strong></a>
                         {{ comentario.texto|menciones }}
                         <span class="hace">hace {{ comentario.creado_el|timesince }}</span>
+                        {% if comentario.user == request.user or publicacion.user == request.user or request.user.is_staff %}<button type="button" class="btn-borrar-com js-borrar-com" data-url="{% url 'eliminar_comentario' comentario.id %}" title="Eliminar comentario"><i class="bi bi-trash3"></i></button>{% endif %}
                     </p>
                 {% empty %}
                     {% if not publicacion.descripcion %}
@@ -79,6 +80,7 @@
                     {% endif %}
                 </a>
                 <a href="#" class="accion" onclick="document.getElementById('comentario-detalle').focus(); return false;"><i class="bi bi-chat"></i></a>
+                <button type="button" class="accion js-compartir" data-id="{{ publicacion.id }}" title="Enviar por mensaje"><i class="bi bi-send"></i></button>
                 <a href="{% url 'descargar' publicacion.id %}" class="accion" title="Descargar" download><i class="bi bi-download"></i></a>
                 <button type="button" class="accion btn-guardar js-guardar" data-url="{% url 'guardar' publicacion.id %}" title="Guardar">
                     <i class="bi {% if publicacion.id in mis_guardados %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i>

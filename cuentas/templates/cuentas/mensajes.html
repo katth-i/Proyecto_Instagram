@@ -1,0 +1,327 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}{% if chat_activo %}{{ chat_activo.username }} · Mensajes{% else %}Mensajes{% endif %} - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="dm {% if chat_activo %}con-chat{% endif %}">
+
+    <!-- ===== Lista de conversaciones ===== -->
+    <aside class="dm-lista">
+        <div class="dm-lista-cabecera">
+            <h2>Mensajes</h2>
+            <button type="button" class="dm-nuevo" id="abrir-nuevo" title="Nuevo mensaje"><i class="bi bi-pencil-square"></i></button>
+        </div>
+        {% for c in conversaciones %}
+            <a href="{% url 'chat' c.otro.username %}" class="dm-conv {% if chat_activo and c.otro == chat_activo %}activa{% endif %} {% if c.sin_leer %}sin-leer{% endif %}">
+                {% if c.otro.perfil.foto %}<img src="{{ c.otro.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle dm-sin-foto"></i>{% endif %}
+                <span class="dm-conv-info">
+                    <strong>{{ c.otro.username }}</strong>
+                    <small>{{ c.vista_previa|truncatechars:40 }} · {{ c.ultimo.creado_el|timesince|cut:" "|truncatechars:8 }}</small>
+                </span>
+                {% if c.sin_leer %}<span class="dm-punto"></span>{% endif %}
+            </a>
+        {% empty %}
+            <div class="dm-vacio-lista">
+                <i class="bi bi-chat-heart"></i>
+                <p>Aún no tienes mensajes.</p>
+                <button type="button" class="dm-btn" onclick="document.getElementById('abrir-nuevo').click()">Enviar mensaje</button>
+            </div>
+        {% endfor %}
+    </aside>
+
+    <!-- ===== Chat ===== -->
+    <section class="dm-chat">
+        {% if chat_activo %}
+            <header class="dm-chat-cabecera">
+                <a href="{% url 'mensajes' %}" class="dm-volver" title="Volver"><i class="bi bi-chevron-left"></i></a>
+                <a href="{% url 'perfil' chat_activo.username %}" class="dm-chat-persona">
+                    {% if chat_activo.perfil.foto %}<img src="{{ chat_activo.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle dm-sin-foto"></i>{% endif %}
+                    <span><strong>{{ chat_activo.username }}</strong>{% if chat_activo.first_name %}<small>{{ chat_activo.first_name }} {{ chat_activo.last_name }}</small>{% endif %}</span>
+                </a>
+                <a href="{% url 'perfil' chat_activo.username %}" class="dm-info" title="Ver perfil"><i class="bi bi-info-circle"></i></a>
+            </header>
+
+            <div class="dm-mensajes" id="dm-mensajes">
+                <div class="dm-presentacion">
+                    {% if chat_activo.perfil.foto %}<img src="{{ chat_activo.perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle dm-sin-foto"></i>{% endif %}
+                    <strong>{{ chat_activo.username }}</strong>
+                    <a href="{% url 'perfil' chat_activo.username %}" class="dm-btn">Ver perfil</a>
+                </div>
+            </div>
+            <p class="dm-visto" id="dm-visto" hidden>Visto</p>
+
+            <form class="dm-escribir" id="dm-form" action="{% url 'enviar_mensaje' chat_activo.username %}" method="post" autocomplete="off">
+                {% csrf_token %}
+                {% include 'cuentas/_emojis.html' with destino='dm-texto' %}
+                <textarea id="dm-texto" name="texto" rows="1" maxlength="1000" placeholder="Envía un mensaje..."></textarea>
+                <button type="submit" class="dm-enviar" id="dm-enviar" disabled>Enviar</button>
+            </form>
+            {{ mensajes_json|json_script:"datos-mensajes" }}
+        {% else %}
+            <div class="dm-vacio">
+                <i class="bi bi-send"></i>
+                <h3>Tus mensajes</h3>
+                <p>Envía fotos y mensajes privados a tus amigos.</p>
+                <button type="button" class="dm-btn dm-btn-fuerte" onclick="document.getElementById('abrir-nuevo').click()">Enviar mensaje</button>
+            </div>
+        {% endif %}
+    </section>
+</div>
+
+<!-- Ventana "Nuevo mensaje" -->
+<div id="modal-nuevo" class="modal-fondo" hidden>
+    <div class="modal-caja modal-compartir" role="dialog" aria-modal="true">
+        <div class="compartir-cabecera">
+            <strong>Nuevo mensaje</strong>
+            <button type="button" class="compartir-cerrar" data-cerrar title="Cerrar"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <input type="search" id="nuevo-buscar" class="compartir-buscar" placeholder="Para: buscar personas..." autocomplete="off">
+        <div id="nuevo-lista" class="compartir-lista"></div>
+    </div>
+</div>
+
+<style>
+    .contenido:has(.dm) { padding-top: 0; padding-bottom: 0; }
+    .dm { display: flex; width: 100%; max-width: 1000px; height: 100vh; background: var(--tarjeta); border-left: 1px solid var(--borde); border-right: 1px solid var(--borde); }
+    .dm-lista { width: 340px; flex-shrink: 0; border-right: 1px solid var(--borde); overflow-y: auto; }
+    .dm-lista-cabecera { display: flex; align-items: center; justify-content: space-between; padding: 22px 20px 12px; }
+    .dm-lista-cabecera h2 { margin: 0; font-size: 20px; }
+    .dm-nuevo { background: none; border: none; font-size: 22px; color: var(--texto); cursor: pointer; }
+    .dm-conv { display: flex; align-items: center; gap: 12px; padding: 10px 20px; color: var(--texto); text-decoration: none; }
+    .dm-conv:hover, .dm-conv.activa { background: var(--rosa-suave); }
+    .dm-conv img, .dm-chat-persona img { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+    .dm-sin-foto { font-size: 50px; color: var(--rosa); line-height: 1; }
+    .dm-conv-info { min-width: 0; flex: 1; }
+    .dm-conv-info strong { display: block; font-weight: normal; }
+    .dm-conv-info small { display: block; color: var(--texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dm-conv.sin-leer strong, .dm-conv.sin-leer small { font-weight: bold; color: var(--texto); }
+    .dm-punto { width: 9px; height: 9px; border-radius: 50%; background: var(--rosa); flex-shrink: 0; }
+    .dm-vacio-lista { text-align: center; padding: 40px 20px; color: var(--texto-suave); }
+    .dm-vacio-lista i { font-size: 44px; color: var(--rosa); }
+
+    .dm-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .dm-chat-cabecera { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--borde); }
+    .dm-chat-persona { display: flex; align-items: center; gap: 10px; color: var(--texto); text-decoration: none; flex: 1; min-width: 0; }
+    .dm-chat-persona img { width: 40px; height: 40px; }
+    .dm-chat-persona .dm-sin-foto { font-size: 40px; }
+    .dm-chat-persona small { display: block; color: var(--texto-suave); font-size: 12px; }
+    .dm-volver { display: none; color: var(--texto); font-size: 22px; }
+    .dm-info { color: var(--texto); font-size: 22px; }
+    .dm-mensajes { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+    .dm-presentacion { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 0 30px; }
+    .dm-presentacion img { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; }
+    .dm-presentacion .dm-sin-foto { font-size: 90px; }
+    .dm-msj { display: flex; align-items: center; gap: 6px; max-width: 75%; }
+    .dm-msj.mio { align-self: flex-end; flex-direction: row-reverse; }
+    .dm-burbuja { padding: 9px 14px; border-radius: 20px; background: var(--rosa-suave); color: var(--texto); white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.35; }
+    .dm-msj.mio .dm-burbuja { background: var(--rosa); color: #fff; }
+    .dm-burbuja.solo-emoji { background: none !important; font-size: 38px; padding: 0 4px; }
+    .dm-hora { font-size: 11px; color: var(--texto-suave); opacity: 0; transition: opacity .15s; white-space: nowrap; }
+    .dm-msj:hover .dm-hora, .dm-msj:hover .dm-anular { opacity: 1; }
+    .dm-anular { opacity: 0; background: none; border: none; color: var(--texto-suave); cursor: pointer; font-size: 12px; font-family: inherit; white-space: nowrap; }
+    .dm-anular:hover { color: var(--rojo); }
+    .dm-pub { display: block; width: 220px; border-radius: 16px; overflow: hidden; border: 1px solid var(--borde); background: var(--tarjeta); color: var(--texto); text-decoration: none; }
+    .dm-pub-autor { display: block; padding: 8px 12px; font-weight: bold; font-size: 13px; }
+    .dm-pub img, .dm-pub video { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #000; }
+    .dm-pub small { display: block; padding: 6px 12px 10px; color: var(--texto-suave); font-size: 12px; }
+    .dm-pub.no-disponible { padding: 14px; color: var(--texto-suave); font-size: 13px; }
+    .dm-grupo { display: flex; flex-direction: column; gap: 4px; }
+    .dm-msj.mio + .dm-msj.mio, .dm-msj:not(.mio) + .dm-msj:not(.mio) { margin-top: -1px; }
+    .dm-visto { text-align: right; margin: -6px 18px 4px; font-size: 12px; color: var(--texto-suave); }
+    .dm-escribir { display: flex; align-items: flex-end; gap: 6px; margin: 10px 16px 16px; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 24px; }
+    .dm-escribir textarea { flex: 1; border: none; outline: none; resize: none; background: none; color: var(--texto); font: inherit; padding: 8px 4px; max-height: 120px; }
+    .dm-enviar { background: none; border: none; color: var(--rosa); font-weight: bold; font-family: inherit; font-size: 15px; cursor: pointer; padding: 8px; }
+    .dm-enviar:disabled { opacity: .4; cursor: default; }
+    .dm-vacio { margin: auto; text-align: center; padding: 20px; }
+    .dm-vacio > i { display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px; border: 2px solid var(--texto); border-radius: 50%; font-size: 44px; }
+    .dm-vacio h3 { margin: 14px 0 4px; font-weight: normal; }
+    .dm-vacio p { color: var(--texto-suave); margin: 0 0 16px; }
+    .dm-btn { display: inline-block; padding: 7px 16px; border: none; border-radius: 8px; background: var(--rosa-suave); color: var(--rosa-oscuro); font-weight: bold; font-family: inherit; cursor: pointer; text-decoration: none; font-size: 14px; }
+    .dm-btn-fuerte { background: var(--rosa); color: #fff; }
+
+    @media (max-width: 1100px) and (min-width: 768px) { .dm-lista { width: 280px; } }
+    @media (max-width: 767px) {
+        .contenido:has(.dm) { padding: 0; }
+        .dm { height: calc(100vh - 56px - 56px); height: calc(100dvh - 56px - 56px); border: none; }
+        .dm-lista { width: 100%; border-right: none; }
+        .dm-chat { display: none; }
+        .dm.con-chat .dm-lista { display: none; }
+        .dm.con-chat .dm-chat { display: flex; }
+        .dm-volver { display: block; }
+        .dm-msj { max-width: 85%; }
+        .dm-hora, .dm-anular { opacity: 1; }
+        .dm-hora { display: none; }
+    }
+</style>
+
+<script>
+(function () {
+    const URL_BUSCAR = "{% url 'buscar_para_mensaje' %}";
+    function csrf() {
+        const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+    }
+
+    // ----- Nuevo mensaje: buscar a quién escribir -----
+    const modal = document.getElementById('modal-nuevo');
+    const buscar = document.getElementById('nuevo-buscar');
+    const lista = document.getElementById('nuevo-lista');
+    let t = null;
+    async function cargar(q) {
+        const r = await fetch(URL_BUSCAR + '?q=' + encodeURIComponent(q || ''));
+        const d = await r.json();
+        lista.innerHTML = '';
+        if (!d.personas.length) { lista.innerHTML = '<p class="compartir-vacio">' + (q ? 'No se encontró a nadie.' : 'Escribe un nombre para buscar.') + '</p>'; return; }
+        d.personas.forEach(p => {
+            const a = document.createElement('a');
+            a.href = p.url_chat; a.className = 'compartir-persona'; a.style.textDecoration = 'none';
+            const foto = p.foto ? document.createElement('img') : document.createElement('i');
+            if (p.foto) { foto.src = p.foto; foto.alt = ''; } else { foto.className = 'bi bi-person-circle sin-foto'; }
+            const info = document.createElement('span');
+            const n = document.createElement('strong'); n.textContent = p.username;
+            const s = document.createElement('small'); s.textContent = p.nombre;
+            info.append(n, s); a.append(foto, info); lista.appendChild(a);
+        });
+    }
+    document.getElementById('abrir-nuevo').addEventListener('click', () => { modal.hidden = false; buscar.value = ''; cargar(''); buscar.focus(); });
+    modal.addEventListener('click', ev => { if (ev.target === modal || ev.target.closest('[data-cerrar]')) modal.hidden = true; });
+    buscar.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => cargar(buscar.value), 250); });
+
+    // ----- Bandeja sin chat abierto: recargar si llega un mensaje nuevo -----
+    {% if not chat_activo %}
+    let previo = {{ mensajes_no_leidos|default:0 }};
+    const original = window.actualizarBadgeMensajes;
+    window.actualizarBadgeMensajes = function (n) {
+        original && original(n);
+        if (typeof n === 'number' && n > previo && modal.hidden) location.reload();
+        previo = n;
+    };
+    {% endif %}
+
+    {% if chat_activo %}
+    // ----- Chat en vivo -----
+    const URL_ESTADO = "{% url 'estado_chat' chat_activo.username %}";
+    const caja = document.getElementById('dm-mensajes');
+    const form = document.getElementById('dm-form');
+    const texto = document.getElementById('dm-texto');
+    const enviar = document.getElementById('dm-enviar');
+    const visto = document.getElementById('dm-visto');
+    let ultimoId = 0;
+    const enPantalla = new Set();
+
+    const soloEmoji = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,12}$/u.test(s) && !/[0-9#*]/.test(s);
+    const alFinal = () => caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80;
+
+    function pintar(m) {
+        if (enPantalla.has(m.id)) return;
+        enPantalla.add(m.id);
+        ultimoId = Math.max(ultimoId, m.id);
+        const fila = document.createElement('div');
+        fila.className = 'dm-msj' + (m.mio ? ' mio' : '');
+        fila.dataset.id = m.id;
+        fila.dataset.t = Date.now();
+        const grupo = document.createElement('div');
+        grupo.className = 'dm-grupo';
+        if (m.publicacion) {
+            const p = m.publicacion;
+            const tarjeta = document.createElement(p.disponible ? 'a' : 'div');
+            tarjeta.className = 'dm-pub' + (p.disponible ? '' : ' no-disponible');
+            if (p.disponible) {
+                tarjeta.href = p.url;
+                const autor = document.createElement('span'); autor.className = 'dm-pub-autor'; autor.textContent = p.autor;
+                tarjeta.appendChild(autor);
+                if (p.imagen) { const img = document.createElement('img'); img.src = p.imagen; img.alt = ''; tarjeta.appendChild(img); }
+                else if (p.video) { const v = document.createElement('video'); v.src = p.video; v.muted = true; v.preload = 'metadata'; tarjeta.appendChild(v); }
+                if (p.descripcion) { const d = document.createElement('small'); d.textContent = p.descripcion; tarjeta.appendChild(d); }
+            } else {
+                tarjeta.textContent = 'Esta publicación ya no está disponible.';
+            }
+            grupo.appendChild(tarjeta);
+        }
+        if (m.texto) {
+            const b = document.createElement('div');
+            b.className = 'dm-burbuja' + (soloEmoji(m.texto) ? ' solo-emoji' : '');
+            b.textContent = m.texto;
+            grupo.appendChild(b);
+        }
+        const hora = document.createElement('span'); hora.className = 'dm-hora'; hora.textContent = m.hora;
+        fila.append(grupo, hora);
+        if (m.mio && m.url_borrar) {
+            const anular = document.createElement('button');
+            anular.type = 'button'; anular.className = 'dm-anular'; anular.textContent = 'Anular envío'; anular.title = 'Borrar para los dos';
+            anular.addEventListener('click', async () => {
+                if (!confirm('¿Anular el envío? Se borrará para los dos.')) return;
+                const r = await fetch(m.url_borrar, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } });
+                if (r.ok) { fila.remove(); enPantalla.delete(m.id); }
+            });
+            fila.appendChild(anular);
+        }
+        caja.appendChild(fila);
+    }
+
+    function ponerVisto(v) {
+        const ultimo = caja.querySelector('.dm-msj:last-child');
+        visto.hidden = !(v && ultimo && ultimo.classList.contains('mio'));
+    }
+
+    JSON.parse(document.getElementById('datos-mensajes').textContent).forEach(pintar);
+    ponerVisto({{ visto|yesno:"true,false" }});
+    caja.scrollTop = caja.scrollHeight;
+
+    async function revisar() {
+        if (document.hidden) return;
+        const inicio = Date.now();
+        try {
+            const r = await fetch(URL_ESTADO + '?desde=' + ultimoId);
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d.bloqueado) { location.href = "{% url 'mensajes' %}"; return; }
+            const bajar = alFinal();
+            d.nuevos.forEach(pintar);
+            // Quitar los mensajes que la otra persona anuló
+            // (solo los que ya estaban antes de preguntar, para no borrar uno que acabo de enviar)
+            const vivos = new Set(d.ids);
+            caja.querySelectorAll('.dm-msj').forEach(f => {
+                const id = +f.dataset.id;
+                if (+f.dataset.t < inicio && !vivos.has(id)) { enPantalla.delete(id); f.remove(); }
+            });
+            ponerVisto(d.visto);
+            if (d.nuevos.length && bajar) caja.scrollTop = caja.scrollHeight;
+            window.actualizarBadgeMensajes && window.actualizarBadgeMensajes(d.mensajes_no_leidos);
+        } catch (e) { /* sin conexión: se intenta luego */ }
+    }
+    setInterval(revisar, 3000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) revisar(); });
+
+    // Escribir y enviar
+    function ajustar() {
+        texto.style.height = 'auto';
+        texto.style.height = Math.min(texto.scrollHeight, 120) + 'px';
+        enviar.disabled = !texto.value.trim();
+    }
+    texto.addEventListener('input', ajustar);
+    // el selector de emojis escribe en el campo: también activar el botón
+    document.addEventListener('click', () => setTimeout(ajustar, 0));
+    texto.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const valor = texto.value.trim();
+        if (!valor) return;
+        enviar.disabled = true;
+        texto.value = ''; ajustar();
+        try {
+            const datos = new FormData(); datos.append('texto', valor);
+            const r = await fetch(form.action, { method: 'POST', body: datos, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } });
+            const d = await r.json();
+            if (d.ok) { pintar(d.mensaje); ponerVisto(false); caja.scrollTop = caja.scrollHeight; }
+            else { texto.value = valor; ajustar(); window.avisoSimple && avisoSimple(d.error || 'No se pudo enviar.'); }
+        } catch (e) { texto.value = valor; ajustar(); window.avisoSimple && avisoSimple('Sin conexión. Intenta de nuevo.'); }
+        texto.focus();
+    });
+    texto.focus();
+    {% endif %}
+})();
+</script>
+{% endblock %}

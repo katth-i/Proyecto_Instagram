@@ -64,6 +64,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'cuentas.middleware.VerificacionCorreoMiddleware',   # pide verificar el correo
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -81,6 +82,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'cuentas.context_processors.notificaciones_no_leidas',  # círculo rojo de notificaciones
                 'cuentas.context_processors.reportes_pendientes',       # contador de Moderación
+                'cuentas.context_processors.mensajes_no_leidos',        # círculo rojo de Mensajes
             ],
         },
     },

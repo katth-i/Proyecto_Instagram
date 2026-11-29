@@ -56,6 +56,7 @@
                     <span class="js-num-comentarios" style="font-size: 18px; font-weight: bold;">{{ publicacion.comentarios.count }}</span>
                 </a>
 
+                <button type="button" class="btn-compartir js-compartir" data-id="{{ publicacion.id }}" title="Enviar por mensaje"><i class="bi bi-send"></i></button>
                 <a href="{% url 'descargar' publicacion.id %}" class="btn-descargar" title="Descargar" download><i class="bi bi-download"></i></a>
                 <button type="button" class="btn-guardar js-guardar guardar" data-url="{% url 'guardar' publicacion.id %}"
                         title="{% if publicacion.id in mis_guardados %}Quitar de guardados{% else %}Guardar{% endif %}">
@@ -75,7 +76,7 @@
             <!-- SECCIÓN DE COMENTARIOS (Con desplazamiento vertical) -->
             <div class="comentarios-seccion js-comentarios" data-estilo="feed" style="max-height: 120px; overflow-y: auto; margin-top: 10px; font-size: 14px; padding-right: 5px;">
                 {% for comentario in publicacion.comentarios.all %}
-                    <p style="margin: 4px 0;" data-com-id="{{ comentario.id }}"><a href="{% url 'perfil' comentario.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ comentario.user.username }}</strong></a> {{ comentario.texto|menciones }}</p>
+                    <p style="margin: 4px 0;" data-com-id="{{ comentario.id }}"><a href="{% url 'perfil' comentario.user.username %}" style="color: inherit; text-decoration: none;"><strong>{{ comentario.user.username }}</strong></a> {{ comentario.texto|menciones }}{% if comentario.user == request.user or publicacion.user == request.user or request.user.is_staff %}<button type="button" class="btn-borrar-com js-borrar-com" data-url="{% url 'eliminar_comentario' comentario.id %}" title="Eliminar comentario"><i class="bi bi-trash3"></i></button>{% endif %}</p>
                 {% endfor %}
             </div>
 
@@ -111,6 +112,7 @@
     .acciones i:hover { color: var(--rosa); }
     .acciones .guardar { margin-left: auto; }
     .btn-descargar { color: inherit; text-decoration: none; }
+    .btn-compartir { background: none; border: none; padding: 0; color: inherit; font-size: inherit; cursor: pointer; }
     .btn-guardar, .btn-mas { background: none; border: none; cursor: pointer; color: inherit; padding: 0; font-size: inherit; line-height: 1; }
     .btn-guardar .bi-bookmark-fill { color: var(--rosa); }
     .btn-mas { font-size: 20px !important; color: var(--texto-suave); padding: 4px 6px; border-radius: 8px; }

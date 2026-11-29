@@ -1,3 +1,4 @@
+import os
 from django import forms
 from django.shortcuts import get_object_or_404, render, redirect
 from django.http import JsonResponse, FileResponse, Http404
@@ -16,7 +17,9 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from .forms import RegistroForm, PublicacionForm, UsuarioEditForm, PerfilEditForm
 from .imagenes import procesar_imagen, es_video, validar_video
-from .models import Publicacion, Comentario, Notificacion, Perfil, Seguimiento, Guardado, Reporte, MejorAmigo, Silenciado, Historia, HistoriaVista, Nota
+from . import correo
+from .models import (Publicacion, Comentario, Notificacion, Perfil, Seguimiento, Guardado, Reporte, MejorAmigo, Silenciado, Historia, HistoriaVista, Nota,
+                     Bloqueo, Conversacion, Mensaje, ids_bloqueados, hay_bloqueo)
 
 
 def _es_ajax(request):
@@ -24,9 +27,16 @@ def _es_ajax(request):
     return request.headers.get('X-Requested-With') == 'fetch'
 
 
-def _comentario_json(c):
+def _puede_borrar_comentario(c, usuario):
+    """Puede borrar: quien lo escribió, el dueño de la publicación o un moderador."""
+    return bool(usuario) and (c.user_id == usuario.id or c.publicacion.user_id == usuario.id or usuario.is_staff)
+
+
+def _comentario_json(c, usuario=None):
     from django.utils.timesince import timesince
     return {
+        'puede_borrar': _puede_borrar_comentario(c, usuario),
+        'url_borrar': reverse('eliminar_comentario', args=[c.id]),
         'id': c.id,
         'usuario': c.user.username,
         'texto': c.texto,
@@ -41,7 +51,7 @@ def _notificar_menciones(texto, actor, publicacion, ya_notificados=()):
     nombres = {n.lower() for n in re.findall(r'@([A-Za-z0-9._]+)', texto or '')}
     for nombre in nombres:
         usuario = User.objects.filter(username__iexact=nombre).first()
-        if usuario and usuario != actor and usuario not in ya_notificados:
+        if usuario and usuario != actor and usuario not in ya_notificados and not hay_bloqueo(usuario, actor):
             Notificacion.objects.create(user=usuario, actor=actor, tipo='mencion', publicacion=publicacion)
 
 
@@ -61,9 +71,11 @@ def registro_view(request):
     if request.method == 'POST':
         form = RegistroForm(request.POST)
         if form.is_valid():
-            form.save()
-            messages.success(request, '¡Cuenta creada con éxito! Ya puedes iniciar sesión.')
-            return redirect('login')
+            usuario = form.save()
+            # Entra de una vez, pero tiene que verificar su correo antes de usar Fotitos
+            login(request, usuario, backend='django.contrib.auth.backends.ModelBackend')
+            correo.generar_y_enviar_codigo(usuario)
+            return redirect('verificar_correo')
     else:
         form = RegistroForm()
     
@@ -115,6 +127,7 @@ def inicio(request):
     # Las publicaciones ocultas por moderación y las de cuentas silenciadas no aparecen en el feed
     publicaciones = (Publicacion.objects.filter(oculta=False)
                      .exclude(user__silenciado_por__user=request.user)
+                     .exclude(user_id__in=ids_bloqueados(request.user))
                      .order_by('-id'))
     return render(request, 'cuentas/inicio.html', {
         'barra': _barra_historias(request.user),
@@ -151,6 +164,8 @@ def crear_publicacion(request):
 @login_required
 def agregar_comentario(request, publicacion_id):
     publicacion = get_object_or_404(Publicacion, id=publicacion_id)
+    if hay_bloqueo(request.user, publicacion.user):
+        raise Http404
     if request.method == 'POST':
         texto = (request.POST.get('texto') or '').strip()[:500]
         if texto:
@@ -171,7 +186,7 @@ def agregar_comentario(request, publicacion_id):
             if _es_ajax(request):
                 return JsonResponse({
                     'ok': True,
-                    'comentario': _comentario_json(comentario),
+                    'comentario': _comentario_json(comentario, request.user),
                     'num_comentarios': publicacion.comentarios.count(),
                 })
     if _es_ajax(request):
@@ -183,6 +198,8 @@ def agregar_comentario(request, publicacion_id):
 @login_required
 def dar_like(request, publicacion_id):
     publicacion = get_object_or_404(Publicacion, id=publicacion_id)
+    if hay_bloqueo(request.user, publicacion.user):
+        raise Http404
     
     if request.user in publicacion.likes.all():
         publicacion.likes.remove(request.user)
@@ -212,6 +229,7 @@ def dar_like(request, publicacion_id):
 def ver_notificaciones(request):
     notificaciones = list(
         Notificacion.objects.filter(user=request.user)
+        .exclude(actor_id__in=ids_bloqueados(request.user))
         .select_related('actor', 'actor__perfil', 'publicacion')
         .order_by('-creado_el')[:100]
     )
@@ -229,6 +247,15 @@ def ver_perfil(request, username):
     # Busca al usuario por su nombre; si no existe muestra error 404
     usuario = get_object_or_404(User, username=username)
     perfil = Perfil.objects.filter(user=usuario).first()  # puede ser None (ej. el superusuario)
+
+    # Bloqueos: si yo lo bloqueé, veo la opción de desbloquear; si él me bloqueó, "no disponible"
+    if usuario != request.user:
+        yo_lo_bloquee = Bloqueo.objects.filter(bloqueador=request.user, bloqueado=usuario).exists()
+        me_bloqueo = Bloqueo.objects.filter(bloqueador=usuario, bloqueado=request.user).exists()
+        if yo_lo_bloquee or me_bloqueo:
+            return render(request, 'cuentas/perfil_bloqueado.html', {
+                'usuario_perfil': usuario, 'perfil': perfil, 'yo_lo_bloquee': yo_lo_bloquee,
+            }, status=200 if yo_lo_bloquee else 404)
 
     # Publicaciones del usuario con sus contadores (para mostrarlos al pasar el mouse)
     publicaciones = (
@@ -326,7 +353,7 @@ def editar_perfil(request):
 def seguir_usuario(request, username):
     """Seguir / dejar de seguir (funciona como el botón de like)."""
     usuario = get_object_or_404(User, username=username)
-    if request.method == 'POST' and usuario != request.user:
+    if request.method == 'POST' and usuario != request.user and not hay_bloqueo(request.user, usuario):
         seguimiento = Seguimiento.objects.filter(seguidor=request.user, seguido=usuario)
         if seguimiento.exists():
             seguimiento.delete()
@@ -349,7 +376,7 @@ def buscar(request):
     if consulta:
         personas = User.objects.filter(
             Q(username__icontains=consulta) | Q(first_name__icontains=consulta) | Q(last_name__icontains=consulta)
-        ).exclude(pk=request.user.pk)
+        ).exclude(pk=request.user.pk).exclude(pk__in=ids_bloqueados(request.user))
         # Primero los que empiezan con lo escrito
         personas = sorted(personas.select_related('perfil')[:50],
                           key=lambda u: (not u.username.lower().startswith(consulta.lower()), u.username.lower()))
@@ -358,6 +385,7 @@ def buscar(request):
         # Sin búsqueda: sugerir gente que todavía no sigo
         personas = (User.objects.exclude(pk=request.user.pk)
                     .exclude(seguidores__seguidor=request.user)
+                    .exclude(pk__in=ids_bloqueados(request.user))
                     .select_related('perfil')
                     .annotate(total_seguidores=Count('seguidores'))
                     .order_by('-total_seguidores', '-date_joined')[:15])
@@ -384,7 +412,9 @@ def lista_seguimiento(request, username, tipo):
     else:
         personas = User.objects.filter(seguidores__seguidor=usuario)
         titulo = 'Seguidos'
-    personas = personas.select_related('perfil').order_by('username')
+    if hay_bloqueo(request.user, usuario):
+        raise Http404
+    personas = personas.exclude(pk__in=ids_bloqueados(request.user)).select_related('perfil').order_by('username')
     mis_seguidos = set(request.user.siguiendo.values_list('seguido_id', flat=True))
     return render(request, 'cuentas/lista_seguimiento.html', {
         'usuario_perfil': usuario,
@@ -404,7 +434,12 @@ def ver_publicacion(request, publicacion_id):
     if publicacion.oculta and publicacion.user != request.user and not request.user.is_staff:
         messages.error(request, 'Esta publicación no está disponible.')
         return redirect('inicio')
-    comentarios = publicacion.comentarios.select_related('user', 'user__perfil').order_by('creado_el')
+    bloqueados = ids_bloqueados(request.user)
+    if publicacion.user_id in bloqueados:
+        messages.error(request, 'Esta publicación no está disponible.')
+        return redirect('inicio')
+    comentarios = (publicacion.comentarios.exclude(user_id__in=bloqueados)
+                   .select_related('user', 'user__perfil').order_by('creado_el'))
     return render(request, 'cuentas/publicacion.html', {
         'publicacion': publicacion,
         'comentarios': comentarios,
@@ -432,7 +467,8 @@ def estado_notificaciones(request):
     La consulta el navegador cada pocos segundos (sin recargar la página).
     Devuelve cuántas notificaciones sin leer hay y las nuevas desde la última revisada.
     """
-    no_leidas = Notificacion.objects.filter(user=request.user, leida=False)
+    no_leidas = (Notificacion.objects.filter(user=request.user, leida=False)
+                 .exclude(actor_id__in=ids_bloqueados(request.user)))
     try:
         desde = int(request.GET.get('desde', 0))
     except ValueError:
@@ -465,7 +501,8 @@ def estado_notificaciones(request):
     por_tipo = {'like': 0, 'comentario': 0, 'seguir': 0}
     for fila in no_leidas.values('tipo').annotate(total=Count('id')):
         por_tipo[fila['tipo']] = fila['total']
-    return JsonResponse({'no_leidas': no_leidas.count(), 'por_tipo': por_tipo, 'nuevas': nuevas, 'ultimo_id': ultimo})
+    return JsonResponse({'no_leidas': no_leidas.count(), 'por_tipo': por_tipo, 'nuevas': nuevas, 'ultimo_id': ultimo,
+                         'mensajes_no_leidos': _mensajes_no_leidos(request.user)})
 
 
 @login_required
@@ -483,13 +520,17 @@ def estado_publicaciones(request):
         num_likes=Count('likes', distinct=True), num_comentarios=Count('comentarios', distinct=True)
     )
     mis_likes = set(request.user.likes_publicaciones.filter(id__in=ids).values_list('id', flat=True))
+    bloqueados = ids_bloqueados(request.user)
     for p in publicaciones:
-        ultimos = list(p.comentarios.select_related('user').order_by('-creado_el')[:50])[::-1]
+        if p.user_id in bloqueados:
+            continue
+        ultimos = list(p.comentarios.exclude(user_id__in=bloqueados)
+                       .select_related('user').order_by('-creado_el')[:50])[::-1]
         datos[p.id] = {
             'likes': p.num_likes,
             'le_di_like': p.id in mis_likes,
             'num_comentarios': p.num_comentarios,
-            'comentarios': [_comentario_json(c) for c in ultimos],
+            'comentarios': [_comentario_json(c, request.user) for c in ultimos],
         }
     return JsonResponse({'publicaciones': datos})
 
@@ -739,6 +780,7 @@ def configuracion(request):
     return render(request, 'cuentas/configuracion.html', {
         'perfil': perfil,
         'silenciados': silenciados,
+        'bloqueados': User.objects.filter(bloqueos_recibidos__bloqueador=request.user).select_related('perfil').order_by('username'),
         'num_guardados': request.user.guardados.count(),
         'num_mejores_amigos': request.user.mejores_amigos.count(),
     })
@@ -764,6 +806,7 @@ def reels(request):
     lista = (Publicacion.objects.filter(es_reel=True, oculta=False)
              .exclude(video='').exclude(video__isnull=True)
              .exclude(user__silenciado_por__user=request.user)
+             .exclude(user_id__in=ids_bloqueados(request.user))
              .select_related('user', 'user__perfil')
              .annotate(num_likes=Count('likes', distinct=True), num_comentarios=Count('comentarios', distinct=True))
              .order_by('-id')[:50])
@@ -851,6 +894,8 @@ def crear_historia(request):
 def ver_historias(request, username):
     """Visor a pantalla completa de las historias de una persona."""
     usuario = get_object_or_404(User, username=username)
+    if hay_bloqueo(request.user, usuario):
+        raise Http404
     historias = list(Historia.objects.activas().visibles_para(request.user).filter(user=usuario))
     if not historias:
         messages.error(request, 'Esta persona no tiene historias activas.')
@@ -915,3 +960,256 @@ def guardar_nota(request):
     else:
         messages.success(request, 'Nota eliminada.')
     return _volver(request, reverse('inicio'))
+
+
+
+# ======================= VERIFICACIÓN DEL CORREO =======================
+
+@never_cache
+@login_required
+def verificar_correo(request):
+    perfil, _ = Perfil.objects.get_or_create(user=request.user)
+    if perfil.correo_verificado:
+        return redirect('inicio')
+    error = ''
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion == 'verificar':
+            ok, error = correo.comprobar_codigo(request.user, request.POST.get('codigo', ''))
+            if ok:
+                messages.success(request, '✅ ¡Correo verificado! Bienvenida/o a Fotitos 📸')
+                return redirect('inicio')
+        elif accion in ('reenviar', 'cambiar'):
+            se_puede, espera = correo.puede_reenviar(request.user)
+            if accion == 'cambiar':
+                nuevo = (request.POST.get('email') or '').strip().lower()
+                if not nuevo or '@' not in nuevo:
+                    error = 'Escribe un correo válido.'
+                elif User.objects.filter(email__iexact=nuevo).exclude(pk=request.user.pk).exists():
+                    error = 'Ese correo ya está registrado en otra cuenta.'
+                else:
+                    request.user.email = nuevo
+                    request.user.save(update_fields=['email'])
+                    se_puede = True
+            if not error:
+                if not se_puede:
+                    error = f'Espera {espera} segundos para pedir otro código.'
+                else:
+                    resultado = correo.generar_y_enviar_codigo(request.user)
+                    if resultado == 'error':
+                        error = 'No pudimos enviar el correo. Intenta de nuevo en un momento.'
+                    else:
+                        messages.success(request, f'Te enviamos un código nuevo a {request.user.email}.')
+                        return redirect('verificar_correo')
+    _, espera = correo.puede_reenviar(request.user)
+    return render(request, 'cuentas/verificar_correo.html', {
+        'error': error,
+        'espera': espera,
+        'modo_consola': not os.environ.get('BREVO_API_KEY'),
+    })
+
+
+# ======================= BLOQUEAR =======================
+
+@login_required
+@require_POST
+def bloquear_usuario(request, username):
+    """Bloquea o desbloquea a una persona. Al bloquear se rompen los seguimientos en ambos sentidos."""
+    usuario = get_object_or_404(User, username=username)
+    if usuario == request.user:
+        return redirect('perfil', username=username)
+    bloqueo = Bloqueo.objects.filter(bloqueador=request.user, bloqueado=usuario)
+    if bloqueo.exists():
+        bloqueo.delete()
+        messages.success(request, f'Desbloqueaste a {usuario.username}.')
+    else:
+        Bloqueo.objects.create(bloqueador=request.user, bloqueado=usuario)
+        Seguimiento.objects.filter(Q(seguidor=request.user, seguido=usuario) | Q(seguidor=usuario, seguido=request.user)).delete()
+        MejorAmigo.objects.filter(Q(user=request.user, amigo=usuario) | Q(user=usuario, amigo=request.user)).delete()
+        Notificacion.objects.filter(Q(user=request.user, actor=usuario) | Q(user=usuario, actor=request.user)).delete()
+        messages.success(request, f'Bloqueaste a {usuario.username}. No podrá ver tu perfil, ni escribirte, ni encontrarte.')
+    return _volver(request, reverse('perfil', args=[usuario.username]))
+
+
+# ======================= MENSAJES DIRECTOS =======================
+
+def _mensajes_no_leidos(usuario):
+    """Cuántas conversaciones tienen mensajes que todavía no he leído."""
+    return (Mensaje.objects.filter(Q(conversacion__usuario1=usuario) | Q(conversacion__usuario2=usuario),
+                                   leido=False)
+            .exclude(autor=usuario).exclude(autor_id__in=ids_bloqueados(usuario))
+            .values('conversacion').distinct().count())
+
+
+def _mensaje_json(m, yo):
+    from django.utils.timesince import timesince
+    datos = {
+        'id': m.id,
+        'mio': m.autor_id == yo.id,
+        'texto': m.texto,
+        'hora': timezone.localtime(m.creado_el).strftime('%H:%M'),
+        'hace': timesince(m.creado_el).split(',')[0],
+        'url_borrar': reverse('eliminar_mensaje', args=[m.id]) if m.autor_id == yo.id else '',
+        'publicacion': None,
+    }
+    p = m.publicacion
+    if p is not None:
+        disponible = not p.oculta and p.user_id not in ids_bloqueados(yo)
+        datos['publicacion'] = {
+            'disponible': disponible,
+            'url': reverse('publicacion', args=[p.id]) if disponible else '',
+            'autor': p.user.username if disponible else '',
+            'imagen': (p.miniatura_url or '') if disponible else '',
+            'es_video': p.es_video,
+            'video': (p.video_url or '') if disponible and p.es_video and not p.miniatura_url else '',
+            'descripcion': (p.descripcion or '')[:80] if disponible else '',
+        }
+    return datos
+
+
+def _lista_conversaciones(yo):
+    bloqueados = ids_bloqueados(yo)
+    convs = (Conversacion.objects.filter(Q(usuario1=yo) | Q(usuario2=yo))
+             .filter(mensajes__isnull=False).distinct()
+             .select_related('usuario1__perfil', 'usuario2__perfil')
+             .order_by('-actualizado_el'))
+    lista = []
+    for c in convs:
+        otro = c.otro(yo)
+        if otro.id in bloqueados:
+            continue
+        ultimo = c.mensajes.order_by('-creado_el').first()
+        if ultimo is None:
+            continue
+        if ultimo.publicacion_id and not ultimo.texto:
+            vista_previa = 'Envió una publicación'
+        else:
+            vista_previa = ultimo.texto
+        if ultimo.autor_id == yo.id:
+            vista_previa = 'Tú: ' + vista_previa
+        lista.append({
+            'conversacion': c,
+            'otro': otro,
+            'ultimo': ultimo,
+            'vista_previa': vista_previa,
+            'sin_leer': c.mensajes.filter(leido=False).exclude(autor=yo).exists(),
+        })
+    return lista
+
+
+@never_cache
+@login_required
+def mensajes(request):
+    """Bandeja de entrada: todas mis conversaciones."""
+    return render(request, 'cuentas/mensajes.html', {
+        'conversaciones': _lista_conversaciones(request.user),
+        'chat_activo': None,
+    })
+
+
+@never_cache
+@login_required
+def chat(request, username):
+    otro = get_object_or_404(User.objects.select_related('perfil'), username=username)
+    if otro == request.user:
+        return redirect('mensajes')
+    if hay_bloqueo(request.user, otro):
+        messages.error(request, 'No puedes enviar mensajes a esta cuenta.')
+        return redirect('mensajes')
+    conversacion = Conversacion.entre(request.user, otro, crear=False)
+    lista = []
+    if conversacion:
+        conversacion.mensajes.filter(leido=False).exclude(autor=request.user).update(leido=True)
+        lista = [_mensaje_json(m, request.user) for m in
+                 conversacion.mensajes.select_related('publicacion', 'publicacion__user').order_by('creado_el')[:300]]
+    ultimo_mio = next((m for m in reversed(lista) if m['mio']), None)
+    visto = False
+    if ultimo_mio and conversacion:
+        visto = conversacion.mensajes.filter(id=ultimo_mio['id'], leido=True).exists()
+    return render(request, 'cuentas/mensajes.html', {
+        'conversaciones': _lista_conversaciones(request.user),
+        'chat_activo': otro,
+        'mensajes_json': lista,
+        'visto': visto,
+        'lo_sigo': Seguimiento.objects.filter(seguidor=request.user, seguido=otro).exists(),
+    })
+
+
+@login_required
+@require_POST
+def enviar_mensaje(request, username):
+    otro = get_object_or_404(User, username=username)
+    if otro == request.user or hay_bloqueo(request.user, otro):
+        return JsonResponse({'ok': False, 'error': 'No puedes enviar mensajes a esta cuenta.'}, status=403)
+    texto = (request.POST.get('texto') or '').strip()[:1000]
+    publicacion = None
+    if request.POST.get('publicacion'):
+        publicacion = Publicacion.objects.filter(id=request.POST.get('publicacion'), oculta=False).first()
+    if not texto and not publicacion:
+        return JsonResponse({'ok': False, 'error': 'Escribe un mensaje.'}, status=400)
+    conversacion = Conversacion.entre(request.user, otro)
+    m = Mensaje.objects.create(conversacion=conversacion, autor=request.user, texto=texto, publicacion=publicacion)
+    Conversacion.objects.filter(id=conversacion.id).update(actualizado_el=timezone.now())
+    if _es_ajax(request):
+        return JsonResponse({'ok': True, 'mensaje': _mensaje_json(m, request.user)})
+    return redirect('chat', username=otro.username)
+
+
+@login_required
+def estado_chat(request, username):
+    """El chat la consulta cada pocos segundos: mensajes nuevos, borrados y si vio mi último mensaje."""
+    otro = get_object_or_404(User, username=username)
+    if hay_bloqueo(request.user, otro):
+        return JsonResponse({'bloqueado': True, 'nuevos': [], 'ids': [], 'visto': False})
+    conversacion = Conversacion.entre(request.user, otro, crear=False)
+    if not conversacion:
+        return JsonResponse({'nuevos': [], 'ids': [], 'visto': False})
+    try:
+        desde = int(request.GET.get('desde', 0))
+    except ValueError:
+        desde = 0
+    conversacion.mensajes.filter(leido=False).exclude(autor=request.user).update(leido=True)
+    nuevos = [_mensaje_json(m, request.user) for m in
+              conversacion.mensajes.filter(id__gt=desde).select_related('publicacion', 'publicacion__user')]
+    ids = list(conversacion.mensajes.values_list('id', flat=True))
+    ultimo_mio = conversacion.mensajes.filter(autor=request.user).order_by('-id').first()
+    return JsonResponse({
+        'nuevos': nuevos,
+        'ids': ids,       # para quitar de la pantalla los mensajes que se anularon
+        'visto': bool(ultimo_mio and ultimo_mio.leido),
+        'mensajes_no_leidos': _mensajes_no_leidos(request.user),
+    })
+
+
+@login_required
+@require_POST
+def eliminar_mensaje(request, mensaje_id):
+    """Anular el envío: solo quien lo mandó."""
+    m = get_object_or_404(Mensaje, id=mensaje_id, autor=request.user)
+    otro = m.conversacion.otro(request.user)
+    m.delete()
+    if _es_ajax(request):
+        return JsonResponse({'ok': True})
+    return redirect('chat', username=otro.username)
+
+
+@login_required
+def buscar_para_mensaje(request):
+    """Buscador del botón 'Nuevo mensaje' y de 'Enviar publicación'. Sin texto: la gente que sigo."""
+    consulta = request.GET.get('q', '').strip().lstrip('@')
+    personas = User.objects.exclude(pk=request.user.pk).exclude(pk__in=ids_bloqueados(request.user))
+    if consulta:
+        personas = personas.filter(Q(username__icontains=consulta) | Q(first_name__icontains=consulta) | Q(last_name__icontains=consulta))
+    else:
+        personas = personas.filter(seguidores__seguidor=request.user)
+    resultado = []
+    for u in personas.select_related('perfil').order_by('username')[:20]:
+        perfil = getattr(u, 'perfil', None)
+        resultado.append({
+            'username': u.username,
+            'nombre': f'{u.first_name} {u.last_name}'.strip(),
+            'foto': perfil.foto.url if perfil and perfil.foto else '',
+            'url_chat': reverse('chat', args=[u.username]),
+            'url_enviar': reverse('enviar_mensaje', args=[u.username]),
+        })
+    return JsonResponse({'personas': resultado})

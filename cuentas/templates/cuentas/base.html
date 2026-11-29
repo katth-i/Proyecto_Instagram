@@ -144,6 +144,13 @@ body {
     100% { transform: translateY(-50%) scale(1); }
 }
 
+/* --- Botón para borrar comentarios (aparece al pasar el mouse) --- */
+.btn-borrar-com { background: none; border: none; color: var(--texto-suave); cursor: pointer; font-size: 13px;
+                  padding: 2px 6px; margin-left: 4px; border-radius: 6px; opacity: 0; transition: opacity .15s; vertical-align: middle; }
+[data-com-id]:hover .btn-borrar-com, .btn-borrar-com:focus { opacity: 1; }
+.btn-borrar-com:hover { color: var(--rojo); background: var(--rosa-suave); }
+@media (hover: none) { .btn-borrar-com { opacity: .7; } }   /* en el celular se ve siempre */
+
 /* --- Ventana de confirmación --- */
 .modal-fondo { position: fixed; inset: 0; z-index: 200; background: rgba(74, 43, 58, 0.45);
                display: flex; align-items: center; justify-content: center; animation: aparecer .15s ease-out; }
@@ -236,7 +243,6 @@ body {
             <li><a href="{% url 'inicio' %}"><i class="bi bi-house-door-fill"></i> Inicio</a></li>
             <li><a href="{% url 'buscar' %}"><i class="bi bi-search"></i> Búsqueda</a></li>
             <li><a href="{% url 'reels' %}"><i class="bi bi-camera-reels"></i> Reels</a></li>
-            <li><a href="#"><i class="bi bi-send"></i> Mensajes</a></li>
             <li>
                 <a href="{% url 'notificaciones' %}" style="display: flex; align-items: center; justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: 16px;">
@@ -249,6 +255,12 @@ body {
                     <span data-tipo="like"><i class="bi bi-heart-fill"></i> <b>0</b></span>
                     <span data-tipo="seguir"><i class="bi bi-person-fill"></i> <b>0</b></span>
                     <span data-tipo="comentario"><i class="bi bi-chat-fill"></i> <b>0</b></span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'mensajes' %}" style="display: flex; align-items: center; justify-content: space-between;">
+                    <span style="display: flex; align-items: center; gap: 16px;"><i class="bi bi-send"></i> Mensajes</span>
+                    <span class="badge-notis js-badge-msj" {% if not mensajes_no_leidos %}hidden{% endif %}>{{ mensajes_no_leidos }}</span>
                 </a>
             </li>
             <li><a href="{% url 'crear' %}"><i class="bi bi-plus-square"></i> Crear</a></li>
@@ -294,6 +306,10 @@ body {
             <a href="{% url 'notificaciones' %}" title="Notificaciones" class="icono-con-badge">
                 <i class="bi bi-heart"></i>
                 <span class="badge-notis badge-mini js-badge-notis" {% if not notificaciones_no_leidas %}hidden{% endif %}>{{ notificaciones_no_leidas }}</span>
+            </a>
+            <a href="{% url 'mensajes' %}" title="Mensajes" class="icono-con-badge">
+                <i class="bi bi-send"></i>
+                <span class="badge-notis badge-mini js-badge-msj" {% if not mensajes_no_leidos %}hidden{% endif %}>{{ mensajes_no_leidos }}</span>
             </a>
             <a href="{% url 'configuracion' %}" title="Configuración"><i class="bi bi-gear"></i></a>
         </div>
@@ -475,6 +491,7 @@ body {
                 actualizarBurbuja(enNotificaciones ? null : datos.por_tipo);
                 const total = enNotificaciones ? 0 : datos.no_leidas;
                 badges.forEach(b => { b.textContent = total > 9 ? '9+' : total; b.hidden = total === 0; });
+                window.actualizarBadgeMensajes && window.actualizarBadgeMensajes(datos.mensajes_no_leidos);
                 document.title = (total ? '(' + total + ') ' : '') + document.title.replace(/^\(\d+\+?\) /, '');
             } catch (e) { /* sin conexión: se intenta de nuevo luego */ }
         }
@@ -602,6 +619,15 @@ body {
                 h.textContent = 'hace ' + c.hace;
                 p.appendChild(h);
             }
+            if (c.puede_borrar) {
+                const borrar = document.createElement('button');
+                borrar.type = 'button';
+                borrar.className = 'btn-borrar-com js-borrar-com';
+                borrar.dataset.url = c.url_borrar;
+                borrar.title = 'Eliminar comentario';
+                borrar.innerHTML = '<i class="bi bi-trash3"></i>';
+                p.appendChild(borrar);
+            }
             return p;
         }
 
@@ -644,6 +670,27 @@ body {
                 const d = await r.json();
                 pintarLike(tarjeta, d.likes, d.le_di_like);
             } catch (e) { pintarLike(tarjeta, Number(contador.textContent) + (antes ? 1 : -1), antes); }
+        });
+
+        // --- Borrar comentario: sin recargar ---
+        document.addEventListener('click', async function (ev) {
+            const boton = ev.target.closest('.js-borrar-com');
+            if (!boton) return;
+            ev.preventDefault();
+            if (!confirm('¿Eliminar este comentario?')) return;
+            const fila = boton.closest('[data-com-id]');
+            const tarjeta = boton.closest('[data-pub-id]');
+            boton.disabled = true;
+            try {
+                const r = await fetch(boton.dataset.url, { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } });
+                const d = await r.json();
+                if (d.ok) {
+                    fila.style.transition = 'opacity .25s'; fila.style.opacity = '0';
+                    setTimeout(() => fila.remove(), 250);
+                    if (tarjeta) tarjeta.querySelectorAll('.js-num-comentarios').forEach(el => el.textContent = d.num_comentarios);
+                    if (window.avisoSimple) window.avisoSimple('Comentario eliminado');
+                } else { boton.disabled = false; }
+            } catch (e) { boton.disabled = false; }
         });
 
         // --- Enviar comentario: sin recargar ---
@@ -697,5 +744,117 @@ body {
     })();
     </script>
     {% endif %}
+    <!-- Ventana "Enviar publicación" por mensaje directo -->
+    <div id="modal-compartir" class="modal-fondo" hidden>
+        <div class="modal-caja modal-compartir" role="dialog" aria-modal="true" aria-labelledby="compartir-titulo">
+            <div class="compartir-cabecera">
+                <strong id="compartir-titulo">Enviar</strong>
+                <button type="button" class="compartir-cerrar" data-cerrar title="Cerrar"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <input type="search" id="compartir-buscar" class="compartir-buscar" placeholder="Buscar personas..." autocomplete="off">
+            <div id="compartir-lista" class="compartir-lista"></div>
+            <textarea id="compartir-texto" class="compartir-texto" maxlength="1000" rows="1" placeholder="Escribe un mensaje (opcional)..."></textarea>
+            <button type="button" id="compartir-enviar" class="modal-btn modal-principal" disabled>Enviar</button>
+        </div>
+    </div>
+    <style>
+        .modal-compartir { width: 400px; padding: 0 0 12px; text-align: left; }
+        .compartir-cabecera { display: flex; justify-content: center; align-items: center; position: relative; padding: 14px; border-bottom: 1px solid var(--borde); }
+        .compartir-cerrar { position: absolute; right: 12px; background: none; border: none; font-size: 18px; color: var(--texto); cursor: pointer; }
+        .compartir-buscar, .compartir-texto { display: block; width: calc(100% - 32px); margin: 10px 16px; padding: 9px 12px; border: 1px solid var(--borde);
+                           border-radius: 10px; background: var(--fondo); color: var(--texto); font: inherit; resize: none; }
+        .compartir-lista { max-height: 280px; overflow-y: auto; padding: 0 8px; }
+        .compartir-persona { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: none; background: none;
+                             border-radius: 10px; color: var(--texto); cursor: pointer; text-align: left; font: inherit; }
+        .compartir-persona:hover { background: var(--rosa-suave); }
+        .compartir-persona img, .compartir-persona .sin-foto { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; font-size: 40px; line-height: 1; color: var(--rosa); }
+        .compartir-persona small { display: block; color: var(--texto-suave); }
+        .compartir-persona .marca { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--borde); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; }
+        .compartir-persona.elegida .marca { background: var(--rosa); border-color: var(--rosa); }
+        .compartir-vacio { text-align: center; color: var(--texto-suave); padding: 20px; }
+        .modal-principal { width: calc(100% - 32px); margin: 0 16px; background: var(--rosa); color: #fff; border: none; border-radius: 10px; font-weight: bold; padding: 11px; }
+        .modal-principal:hover:not(:disabled) { background: var(--rosa-oscuro); }
+        .modal-principal:disabled { opacity: .5; cursor: default; }
+    </style>
+    <script>
+    (function () {
+        // Círculo rojo de Mensajes (lo usa la revisión de notificaciones cada 5 s)
+        window.actualizarBadgeMensajes = function (n) {
+            if (typeof n !== 'number') return;
+            document.querySelectorAll('.js-badge-msj').forEach(b => { b.textContent = n > 9 ? '9+' : n; b.hidden = n === 0; });
+        };
+        const URL_BUSCAR = "{% url 'buscar_para_mensaje' %}";
+        const modal = document.getElementById('modal-compartir');
+        const lista = document.getElementById('compartir-lista');
+        const buscar = document.getElementById('compartir-buscar');
+        const texto = document.getElementById('compartir-texto');
+        const enviar = document.getElementById('compartir-enviar');
+        let publicacionId = null, elegidos = new Map(), temporizador = null;
+
+        function csrf() {
+            const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+            return m ? decodeURIComponent(m[1]) : (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+        }
+        function refrescarBoton() {
+            enviar.disabled = elegidos.size === 0;
+            enviar.textContent = elegidos.size > 1 ? 'Enviar por separado (' + elegidos.size + ')' : 'Enviar';
+        }
+        async function cargar(q) {
+            const r = await fetch(URL_BUSCAR + '?q=' + encodeURIComponent(q || ''));
+            const d = await r.json();
+            lista.innerHTML = '';
+            if (!d.personas.length) {
+                lista.innerHTML = '<p class="compartir-vacio">' + (q ? 'No se encontró a nadie.' : 'Busca a alguien para enviarle la publicación.') + '</p>';
+                return;
+            }
+            d.personas.forEach(p => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'compartir-persona' + (elegidos.has(p.username) ? ' elegida' : '');
+                const foto = p.foto ? document.createElement('img') : document.createElement('i');
+                if (p.foto) { foto.src = p.foto; foto.alt = ''; } else { foto.className = 'bi bi-person-circle sin-foto'; }
+                const info = document.createElement('span');
+                const nombre = document.createElement('strong'); nombre.textContent = p.username;
+                const sub = document.createElement('small'); sub.textContent = p.nombre;
+                info.append(nombre, sub);
+                const marca = document.createElement('span'); marca.className = 'marca'; marca.innerHTML = '<i class="bi bi-check"></i>';
+                b.append(foto, info, marca);
+                b.addEventListener('click', () => {
+                    if (elegidos.has(p.username)) elegidos.delete(p.username); else elegidos.set(p.username, p.url_enviar);
+                    b.classList.toggle('elegida');
+                    refrescarBoton();
+                });
+                lista.appendChild(b);
+            });
+        }
+        function abrir(id) {
+            publicacionId = id; elegidos = new Map(); buscar.value = ''; texto.value = '';
+            refrescarBoton(); modal.hidden = false; cargar(''); buscar.focus();
+        }
+        function cerrar() { modal.hidden = true; }
+        document.addEventListener('click', ev => {
+            const b = ev.target.closest('.js-compartir');
+            if (b) { ev.preventDefault(); abrir(b.dataset.id); }
+        });
+        modal.addEventListener('click', ev => { if (ev.target === modal || ev.target.closest('[data-cerrar]')) cerrar(); });
+        document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !modal.hidden) cerrar(); });
+        buscar.addEventListener('input', () => { clearTimeout(temporizador); temporizador = setTimeout(() => cargar(buscar.value), 250); });
+        enviar.addEventListener('click', async () => {
+            enviar.disabled = true;
+            let ok = 0;
+            for (const url of elegidos.values()) {
+                const datos = new FormData();
+                datos.append('publicacion', publicacionId);
+                datos.append('texto', texto.value.trim());
+                try {
+                    const r = await fetch(url, { method: 'POST', body: datos, headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } });
+                    if (r.ok) ok++;
+                } catch (e) {}
+            }
+            cerrar();
+            window.avisoSimple && window.avisoSimple(ok ? '✈️ Enviado' + (ok > 1 ? ' a ' + ok + ' personas' : '') : 'No se pudo enviar.');
+        });
+    })();
+    </script>
 </body>
 </html>

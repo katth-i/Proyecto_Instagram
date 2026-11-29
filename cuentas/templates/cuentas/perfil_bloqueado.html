@@ -1,0 +1,42 @@
+{% extends 'cuentas/base.html' %}
+
+{% block titulo %}{% if yo_lo_bloquee %}{{ usuario_perfil.username }}{% else %}Perfil no disponible{% endif %} - Fotitos{% endblock %}
+
+{% block contenido %}
+<div class="bloqueado-pagina">
+    {% if messages %}
+        {% for message in messages %}<div class="aviso aviso-{{ message.tags }}">{{ message }}</div>{% endfor %}
+    {% endif %}
+
+    {% if yo_lo_bloquee %}
+        <div class="bloqueado-foto">
+            {% if perfil and perfil.foto %}<img src="{{ perfil.foto.url }}" alt="">{% else %}<i class="bi bi-person-circle"></i>{% endif %}
+        </div>
+        <h2>{{ usuario_perfil.username }}</h2>
+        <p class="bloqueado-texto"><i class="bi bi-slash-circle"></i> Bloqueaste a esta cuenta</p>
+        <p class="bloqueado-sub">No puede ver tu perfil ni tus publicaciones, ni enviarte mensajes. Tú tampoco ves su contenido.</p>
+        <form action="{% url 'bloquear' usuario_perfil.username %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn-desbloquear">Desbloquear</button>
+        </form>
+    {% else %}
+        <i class="bi bi-person-x bloqueado-icono"></i>
+        <h2>Esta página no está disponible</h2>
+        <p class="bloqueado-sub">Es posible que el enlace no funcione o que el perfil se haya eliminado.</p>
+        <a href="{% url 'inicio' %}" class="btn-desbloquear">Volver al inicio</a>
+    {% endif %}
+</div>
+
+<style>
+    .bloqueado-pagina { width: 100%; max-width: 480px; text-align: center; padding: 40px 16px; }
+    .bloqueado-foto img { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; opacity: .6; }
+    .bloqueado-foto i, .bloqueado-icono { font-size: 110px; color: var(--rosa); line-height: 1; opacity: .7; }
+    .bloqueado-pagina h2 { margin: 14px 0 6px; font-weight: normal; }
+    .bloqueado-texto { color: var(--rojo); font-weight: bold; margin: 6px 0; }
+    .bloqueado-sub { color: var(--texto-suave); font-size: 14px; margin: 0 0 20px; }
+    .btn-desbloquear { display: inline-block; padding: 9px 26px; border: none; border-radius: 10px; background: var(--rosa); color: #fff;
+                       font-weight: bold; font-family: inherit; font-size: 15px; cursor: pointer; text-decoration: none; }
+    .btn-desbloquear:hover { background: var(--rosa-oscuro); }
+    .aviso { padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 14px; background: var(--rosa-suave); color: var(--rosa-oscuro); }
+</style>
+{% endblock %}

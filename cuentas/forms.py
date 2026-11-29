@@ -82,6 +82,13 @@ class RegistroForm(forms.ModelForm):
         if not telefono.startswith('09'):
             raise forms.ValidationError("El número de teléfono debe comenzar con '09'.")
         
+        # Rechazar números falsos obvios: 0999999999, 0900000000, 0912345678, 0987654321...
+        resto = telefono[2:]
+        repetidos = len(set(resto)) <= 2                     # casi todos los dígitos iguales
+        escalera = resto in '0123456789012345' or resto in '9876543210987654'
+        if repetidos or escalera:
+            raise forms.ValidationError("Ingresa un número de celular real.")
+
         # Verificar que no esté registrado previamente
         if Perfil.objects.filter(telefono=telefono).exists():
             raise forms.ValidationError("Este número de teléfono ya está registrado en otra cuenta.")

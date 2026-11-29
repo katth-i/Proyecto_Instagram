@@ -4,7 +4,7 @@
 
 {% block contenido %}
 <div class="crear-card">
-    <h2>Crear nueva publicación</h2>
+    <h2>{% if request.GET.reel %}<i class="bi bi-camera-reels"></i> Crear nuevo Reel{% else %}Crear nueva publicación{% endif %}</h2>
 
     <!-- Errores -->
     <p id="error-foto" class="error-foto" {% if not form.errors %}style="display:none"{% endif %}>
@@ -20,7 +20,7 @@
             <video id="vista-video" muted loop playsinline></video>
             <div id="texto-foto">
                 <i class="bi bi-images"></i>
-                <p>Haz clic para seleccionar una foto o un video</p>
+                <p>{% if request.GET.reel %}Haz clic para seleccionar tu video (mejor en vertical){% else %}Haz clic para seleccionar una foto o un video{% endif %}</p>
                 <small>Fotos: JPG, PNG, WEBP o GIF (máx. 10 MB) · Videos: MP4, WEBM o MOV (máx. 50 MB)</small>
             </div>
         </label>
@@ -29,7 +29,7 @@
 
         <!-- Solo aparece si eliges un video -->
         <label class="opcion-reel" id="opcion-reel" hidden>
-            <input type="checkbox" name="es_reel" {% if form.es_reel.value %}checked{% endif %}>
+            <input type="checkbox" name="es_reel" {% if form.es_reel.value or request.GET.reel %}checked{% endif %}>
             <span><i class="bi bi-camera-reels"></i> <strong>Compartir como Reel</strong><br>
                 <small>Aparecerá también en la sección Reels (ideal para videos verticales).</small></span>
         </label>

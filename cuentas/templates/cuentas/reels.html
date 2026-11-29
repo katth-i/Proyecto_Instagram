@@ -25,6 +25,7 @@
                 <a href="{% url 'publicacion' r.id %}" title="Comentarios">
                     <i class="bi bi-chat"></i><span class="js-num-comentarios">{{ r.num_comentarios }}</span>
                 </a>
+                <button type="button" class="js-compartir" data-id="{{ r.id }}" title="Enviar por mensaje"><i class="bi bi-send"></i></button>
                 <button type="button" class="js-guardar" data-url="{% url 'guardar' r.id %}" title="Guardar">
                     <i class="bi {% if r.id in mis_guardados %}bi-bookmark-fill{% else %}bi-bookmark{% endif %}"></i>
                 </button>
