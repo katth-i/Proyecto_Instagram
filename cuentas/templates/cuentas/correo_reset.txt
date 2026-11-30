@@ -1,0 +1,9 @@
+{% autoescape off %}Hola {{ user.first_name|default:user.username }},
+
+Pediste cambiar la contraseña de tu cuenta de Fotitos ({{ user.username }}).
+Abre este enlace para crear una nueva (vale por 1 hora):
+
+{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
+
+Si no fuiste tú, ignora este correo: tu contraseña no cambiará.
+{% endautoescape %}

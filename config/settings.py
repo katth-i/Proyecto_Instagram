@@ -171,3 +171,8 @@ LOGOUT_REDIRECT_URL = '/login/'  # O la ruta que prefieras a donde llegue al sal
 # Configuración para archivos multimedia (fotos subidas por usuarios)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Correos de Django ("¿Olvidaste tu contraseña?") por la API de Brevo; sin clave, salen en la terminal
+EMAIL_BACKEND = 'cuentas.brevo_backend.BrevoEmailBackend'
+DEFAULT_FROM_EMAIL = os.environ.get('BREVO_REMITENTE', 'fotitos@localhost')
+PASSWORD_RESET_TIMEOUT = 60 * 60  # el enlace vale 1 hora

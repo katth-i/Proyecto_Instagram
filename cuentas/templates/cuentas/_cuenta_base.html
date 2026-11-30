@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Fotitos{% endblock %} - Fotitos</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff7fa; color: #4a2b3a; display: flex;
+               justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px 14px; }
+        .card { width: 100%; max-width: 380px; background: #fff; border: 1px solid #f6cfdd; border-radius: 16px; padding: 30px 26px;
+                text-align: center; box-shadow: 0 4px 16px rgba(231, 84, 128, .08); }
+        h1 { font-family: 'Pacifico', cursive; font-weight: normal; color: #e75480; margin: 0 0 6px; font-size: 34px; }
+        .icono { display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 84px; border: 2px solid #4a2b3a;
+                 border-radius: 50%; font-size: 40px; margin: 8px 0; }
+        h2 { margin: 6px 0; font-size: 18px; }
+        .sub { color: #a07a8b; font-size: 14px; margin: 0 0 18px; line-height: 1.4; }
+        input[type=email], input[type=password] { width: 100%; padding: 11px 12px; border: 1px solid #f6cfdd; border-radius: 10px;
+                 background: #fff7fa; font-size: 15px; margin-bottom: 10px; color: #4a2b3a; font-family: inherit; }
+        input:focus { outline: none; border-color: #e75480; }
+        .btn { display: block; width: 100%; padding: 11px; margin-top: 6px; border: none; border-radius: 10px; background: #e75480; color: #fff;
+               font-size: 15px; font-weight: bold; cursor: pointer; font-family: inherit; text-decoration: none; }
+        .btn:hover { background: #c93d68; }
+        .error { background: #fde2e6; color: #e0455f; padding: 10px; border-radius: 10px; font-size: 13px; margin-bottom: 10px; text-align: left; }
+        .error ul { margin: 0; padding-left: 18px; }
+        .ayuda { color: #a07a8b; font-size: 12px; text-align: left; margin: -4px 0 10px; }
+        .ayuda ul { margin: 4px 0 0; padding-left: 18px; }
+        .separador { display: flex; align-items: center; gap: 10px; color: #a07a8b; font-size: 13px; margin: 18px 0; }
+        .separador::before, .separador::after { content: ''; flex: 1; height: 1px; background: #f6cfdd; }
+        .enlace { color: #c93d68; text-decoration: none; font-weight: bold; font-size: 14px; }
+        .pie { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f6cfdd; font-size: 14px; }
+        form { margin: 0; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Fotitos</h1>
+    {% block contenido %}{% endblock %}
+</div>
+</body>
+</html>
