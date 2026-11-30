@@ -47,6 +47,10 @@ class Perfil(models.Model):
     # Apariencia elegida en Configuración
     TEMAS = [('auto', 'Automático (como el dispositivo)'), ('claro', 'Claro'), ('oscuro', 'Oscuro')]
     tema = models.CharField(max_length=10, choices=TEMAS, default='auto')
+    # Color principal de la app (los circulitos de Configuración)
+    COLORES = [('rosa', 'Rosa'), ('clasico', 'Clásico'), ('azul', 'Azul'), ('morado', 'Morado'),
+               ('verde', 'Verde'), ('naranja', 'Naranja')]
+    color = models.CharField(max_length=10, choices=COLORES, default='rosa')
     # Verificación del correo con un código de 6 dígitos
     correo_verificado = models.BooleanField(default=False)
     codigo_hash = models.CharField(max_length=128, blank=True)

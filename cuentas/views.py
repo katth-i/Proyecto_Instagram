@@ -776,6 +776,15 @@ def configuracion(request):
                 return JsonResponse({'ok': True, 'tema': tema})
             messages.success(request, 'Apariencia actualizada.')
         return redirect('configuracion')
+    if request.method == 'POST' and request.POST.get('accion') == 'color':
+        color = request.POST.get('color')
+        if color in dict(Perfil.COLORES):
+            perfil.color = color
+            perfil.save(update_fields=['color'])
+            if _es_ajax(request):
+                return JsonResponse({'ok': True, 'color': color})
+            messages.success(request, 'Color actualizado.')
+        return redirect('configuracion')
     silenciados = User.objects.filter(silenciado_por__user=request.user).select_related('perfil').order_by('username')
     return render(request, 'cuentas/configuracion.html', {
         'perfil': perfil,

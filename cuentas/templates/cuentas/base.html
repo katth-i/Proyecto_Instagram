@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-tema="{% if user.is_authenticated %}{{ user.perfil.tema|default:'auto' }}{% else %}auto{% endif %}">
+<html lang="es" data-tema="{% if user.is_authenticated %}{{ user.perfil.tema|default:'auto' }}{% else %}auto{% endif %}" data-color="{% if user.is_authenticated %}{{ user.perfil.color|default:'rosa' }}{% else %}rosa{% endif %}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -21,6 +21,13 @@
     --texto-suave: #a07a8b;   /* texto secundario */
     --rojo: #e0455f;          /* botón de cerrar sesión */
 }
+
+/* --- Otros colores elegidos en Configuración (circulitos) --- */
+html[data-color="clasico"] { --fondo: #fafafa; --tarjeta: #ffffff; --rosa-suave: #efefef; --borde: #dbdbdb; --rosa: #0095f6; --rosa-oscuro: #1877f2; --texto: #262626; --texto-suave: #737373; --rojo: #ed4956; }
+html[data-color="azul"] { --fondo: #f5f8ff; --tarjeta: #ffffff; --rosa-suave: #e3ecff; --borde: #cfdcf6; --rosa: #3b6fe0; --rosa-oscuro: #2a56b8; --texto: #1f2a44; --texto-suave: #6b7a99; --rojo: #e0455f; }
+html[data-color="morado"] { --fondo: #f8f5ff; --tarjeta: #ffffff; --rosa-suave: #ece3ff; --borde: #dccff6; --rosa: #7c4ddb; --rosa-oscuro: #6236b8; --texto: #2d2244; --texto-suave: #7f6f9c; --rojo: #e0455f; }
+html[data-color="verde"] { --fondo: #f4fbf7; --tarjeta: #ffffff; --rosa-suave: #dff3e7; --borde: #c8e6d4; --rosa: #1f9d5c; --rosa-oscuro: #167a47; --texto: #1e3329; --texto-suave: #6b8a7a; --rojo: #e0455f; }
+html[data-color="naranja"] { --fondo: #fff8f3; --tarjeta: #ffffff; --rosa-suave: #ffe9d9; --borde: #f6d6bf; --rosa: #f0772e; --rosa-oscuro: #cc5a16; --texto: #3d2a1e; --texto-suave: #9a7b66; --rojo: #e0455f; }
 
 /* --- Modo oscuro: mismas variables, otros colores --- */
 html[data-tema="oscuro"] {
@@ -48,6 +55,20 @@ html[data-tema="oscuro"] {
         --rojo: #ff5c77;
         color-scheme: dark;
     }
+}
+
+/* --- Otros colores en modo oscuro --- */
+html[data-color="clasico"][data-tema="oscuro"] { --fondo: #000000; --tarjeta: #121212; --rosa-suave: #262626; --borde: #2c2c2c; --rosa: #0095f6; --rosa-oscuro: #4cb5f9; --texto: #f5f5f5; --texto-suave: #a8a8a8; --rojo: #ff6b7d; color-scheme: dark; }
+html[data-color="azul"][data-tema="oscuro"] { --fondo: #0f1218; --tarjeta: #181c24; --rosa-suave: #1f2a40; --borde: #2a3142; --rosa: #6d97ff; --rosa-oscuro: #9ab7ff; --texto: #e8eefc; --texto-suave: #9aa6c0; --rojo: #ff5c77; color-scheme: dark; }
+html[data-color="morado"][data-tema="oscuro"] { --fondo: #121019; --tarjeta: #1b1824; --rosa-suave: #2a2140; --borde: #302a42; --rosa: #a682ff; --rosa-oscuro: #c4adff; --texto: #eee8fc; --texto-suave: #aa9fc0; --rojo: #ff5c77; color-scheme: dark; }
+html[data-color="verde"][data-tema="oscuro"] { --fondo: #0e1411; --tarjeta: #161d19; --rosa-suave: #1c3227; --borde: #26332c; --rosa: #3ccf84; --rosa-oscuro: #7ee3ae; --texto: #e6f5ec; --texto-suave: #9bb8a8; --rojo: #ff5c77; color-scheme: dark; }
+html[data-color="naranja"][data-tema="oscuro"] { --fondo: #15110e; --tarjeta: #1f1915; --rosa-suave: #3a2618; --borde: #3a2d24; --rosa: #ff9554; --rosa-oscuro: #ffb886; --texto: #f8ece4; --texto-suave: #b9a090; --rojo: #ff5c77; color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+    html[data-color="clasico"][data-tema="auto"] { --fondo: #000000; --tarjeta: #121212; --rosa-suave: #262626; --borde: #2c2c2c; --rosa: #0095f6; --rosa-oscuro: #4cb5f9; --texto: #f5f5f5; --texto-suave: #a8a8a8; --rojo: #ff6b7d; color-scheme: dark; }
+    html[data-color="azul"][data-tema="auto"] { --fondo: #0f1218; --tarjeta: #181c24; --rosa-suave: #1f2a40; --borde: #2a3142; --rosa: #6d97ff; --rosa-oscuro: #9ab7ff; --texto: #e8eefc; --texto-suave: #9aa6c0; --rojo: #ff5c77; color-scheme: dark; }
+    html[data-color="morado"][data-tema="auto"] { --fondo: #121019; --tarjeta: #1b1824; --rosa-suave: #2a2140; --borde: #302a42; --rosa: #a682ff; --rosa-oscuro: #c4adff; --texto: #eee8fc; --texto-suave: #aa9fc0; --rojo: #ff5c77; color-scheme: dark; }
+    html[data-color="verde"][data-tema="auto"] { --fondo: #0e1411; --tarjeta: #161d19; --rosa-suave: #1c3227; --borde: #26332c; --rosa: #3ccf84; --rosa-oscuro: #7ee3ae; --texto: #e6f5ec; --texto-suave: #9bb8a8; --rojo: #ff5c77; color-scheme: dark; }
+    html[data-color="naranja"][data-tema="auto"] { --fondo: #15110e; --tarjeta: #1f1915; --rosa-suave: #3a2618; --borde: #3a2d24; --rosa: #ff9554; --rosa-oscuro: #ffb886; --texto: #f8ece4; --texto-suave: #b9a090; --rojo: #ff5c77; color-scheme: dark; }
 }
 
 * { box-sizing: border-box; }
