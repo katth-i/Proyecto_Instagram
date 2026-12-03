@@ -15,11 +15,23 @@ def almacenamiento_videos():
     return default_storage
 
 
+EXTENSIONES_CONOCIDAS = ('mp4', 'webm', 'mov', 'm4v', 'jpg', 'jpeg', 'png')
+
+
+def _sin_extension(url):
+    """Quita la extensión solo si de verdad es una extensión de video/imagen.
+    (Un nombre como 'Video at 2.57.20 PM' tiene puntos que NO son extensión.)"""
+    base, _, ext = url.rpartition('.')
+    if base and ext.lower() in EXTENSIONES_CONOCIDAS and '/' not in ext:
+        return base
+    return url
+
+
 def _url_video(campo):
     """URL del video; en Cloudinary se pide en .mp4 para que se vea en todos los navegadores."""
     url = campo.url
     if 'res.cloudinary.com' in url:
-        url = url.rsplit('.', 1)[0] + '.mp4'
+        url = _sin_extension(url) + '.mp4'
     return url
 
 
@@ -27,7 +39,7 @@ def _miniatura_video(campo):
     """En Cloudinary, cambiar la extensión del video a .jpg da una imagen de portada."""
     url = campo.url
     if 'res.cloudinary.com' in url:
-        return url.rsplit('.', 1)[0] + '.jpg'
+        return _sin_extension(url) + '.jpg'
     return ''
 
 

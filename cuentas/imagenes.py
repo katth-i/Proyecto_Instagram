@@ -61,9 +61,17 @@ def procesar_imagen(archivo, max_lado=1440, calidad=85):
     except Exception:
         raise forms.ValidationError("No se pudo procesar la imagen. Intenta con otra foto.")
 
-    nombre = os.path.splitext(os.path.basename(archivo.name))[0][:50] or 'foto'
-    return ContentFile(buffer.getvalue(), name=f"{nombre}.jpg")
+    return ContentFile(buffer.getvalue(), name=f"{nombre_seguro(archivo.name, 'foto')}.jpg")
 
+
+
+def nombre_seguro(nombre, por_defecto):
+    """'WhatsApp Video 2.57.20 PM.mp4' -> 'WhatsApp_Video_2-57-20_PM_a1b2c3' (sin puntos ni espacios)."""
+    import re
+    import uuid
+    base = os.path.splitext(os.path.basename(nombre or ''))[0]
+    base = re.sub(r'[^A-Za-z0-9_-]+', '_', base.replace('.', '-')).strip('_')[:40] or por_defecto
+    return f"{base}_{uuid.uuid4().hex[:6]}"
 
 
 # ======================= VIDEOS =======================
@@ -85,4 +93,7 @@ def validar_video(archivo):
         raise forms.ValidationError(MENSAJE_VIDEO)
     if archivo.size > TAMANO_MAXIMO_VIDEO_MB * 1024 * 1024:
         raise forms.ValidationError(f"El video pesa demasiado. El máximo es {TAMANO_MAXIMO_VIDEO_MB} MB.")
+    # Nombre sin espacios ni puntos extra (ej. "WhatsApp Video 2026-12-03 at 2.57.20 PM.mp4"),
+    # porque Cloudinary confunde esos puntos con la extensión y el video no carga
+    archivo.name = f"{nombre_seguro(archivo.name, 'video')}.{extension}"
     return archivo
