@@ -95,6 +95,10 @@ class Publicacion(models.Model):
     # Oculta por moderación (o automáticamente al recibir varios reportes)
     oculta = models.BooleanField(default=False)
 
+    # Código único que manda el navegador al publicar: si se corta la conexión y el
+    # navegador vuelve a enviar la misma publicación, no se guarda dos veces
+    envio_id = models.CharField(max_length=40, blank=True, db_index=True)
+
     def __str__(self):
         return f"{self.user.username} - {self.creado_el.strftime('%d/%m/%Y')}" 
 

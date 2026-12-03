@@ -141,10 +141,18 @@ def inicio(request):
 @login_required
 def crear_publicacion(request):
     if request.method == 'POST':
+        envio_id = (request.POST.get('envio_id') or '')[:40]
+        # Si el navegador reenvía una publicación que ya se guardó (se cortó la conexión), no duplicarla
+        if envio_id:
+            ya = Publicacion.objects.filter(user=request.user, envio_id=envio_id).first()
+            if ya:
+                destino = reverse('reels' if ya.es_reel else 'inicio')
+                return JsonResponse({'ok': True, 'url': destino}) if _es_ajax(request) else redirect(destino)
         form = PublicacionForm(request.POST, request.FILES, autor=request.user)
         if form.is_valid():
             publicacion = form.save(commit=False)
             publicacion.user = request.user
+            publicacion.envio_id = envio_id
             publicacion.save()
             etiquetados = form.cleaned_data.get('etiquetar', [])
             publicacion.etiquetados.set(etiquetados)
@@ -152,7 +160,13 @@ def crear_publicacion(request):
             for persona in etiquetados:
                 Notificacion.objects.create(user=persona, actor=request.user, tipo='etiqueta', publicacion=publicacion)
             _notificar_menciones(publicacion.descripcion, request.user, publicacion, ya_notificados=etiquetados)
-            return redirect('reels' if publicacion.es_reel else 'inicio')
+            destino = reverse('reels' if publicacion.es_reel else 'inicio')
+            if _es_ajax(request):
+                return JsonResponse({'ok': True, 'url': destino})
+            return redirect(destino)
+        if _es_ajax(request):
+            errores = ' '.join(e for lista in form.errors.values() for e in lista)
+            return JsonResponse({'ok': False, 'error': errores or 'Revisa los datos.'}, status=400)
     else:
         form = PublicacionForm(autor=request.user)
     sugerencias = (User.objects.filter(seguidores__seguidor=request.user)

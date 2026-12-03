@@ -49,6 +49,7 @@
             {% for u in sugerencias %}<option value="@{{ u }}">{% endfor %}
         </datalist>
 
+        <p id="estado-envio" class="estado-envio" hidden></p>
         <button type="submit" class="btn-publicar">Publicar</button>
     </form>
 </div>
@@ -92,6 +93,10 @@
     }
     .btn-publicar:disabled { opacity: .6; cursor: wait; }
     .btn-publicar:hover { background: var(--rosa-oscuro); }
+    .estado-envio { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.4; }
+    .estado-envio.enviando { background: var(--rosa-suave); color: var(--rosa-oscuro); }
+    .estado-envio.pendiente { background: #fff4d6; color: #7a5600; }
+    .estado-envio.listo { background: #e3f7ea; color: #1a7a3e; }
     @media (max-width: 767px) {
         .crear-card { padding: 16px; border-radius: 12px; }
         .zona-foto { height: 260px; }
@@ -128,10 +133,40 @@
         opcionReel.hidden = !esVideo;
     });
 
-    document.querySelector('.crear-card form').addEventListener('submit', function () {
-        const boton = this.querySelector('.btn-publicar');
+    // Publicar sin recargar. Si no hay internet o la base de datos no responde,
+    // la publicación queda "Enviada · pendiente" y se guarda sola cuando vuelve la conexión.
+    const form = document.querySelector('.crear-card form');
+    const estado = document.getElementById('estado-envio');
+    form.addEventListener('submit', async function (ev) {
+        if (!window.FotitosPendientes) return;          // navegador muy antiguo: envío normal
+        ev.preventDefault();
+        if (!input.files.length) return mostrarError('Selecciona una foto o un video.');
+        const boton = form.querySelector('.btn-publicar');
         boton.disabled = true;
         boton.textContent = 'Publicando... (los videos pueden tardar un poco)';
+        const campos = [...new FormData(form).entries()].filter(([k]) => k !== 'csrfmiddlewaretoken');
+        const item = await FotitosPendientes.agregar(form.action || location.href, campos);
+        estado.hidden = false;
+        estado.className = 'estado-envio enviando';
+        estado.innerHTML = '<i class="bi bi-arrow-up-circle"></i> Enviando tu publicación...';
+        FotitosPendientes.alTerminar(item.id, function (resultado) {
+            if (resultado.ok) {
+                estado.className = 'estado-envio listo';
+                estado.innerHTML = '<i class="bi bi-check-circle-fill"></i> ¡Publicado!';
+                setTimeout(() => { location.href = resultado.url || '/inicio/'; }, 700);
+            } else if (resultado.error) {
+                estado.hidden = true;
+                mostrarError(resultado.error);
+                boton.disabled = false;
+                boton.textContent = 'Publicar';
+            } else {
+                estado.className = 'estado-envio pendiente';
+                estado.innerHTML = '<i class="bi bi-clock-history"></i> <b>Enviado · pendiente.</b> No hay conexión con el servidor. ' +
+                    'Tu publicación está guardada y se publicará sola cuando vuelva la conexión. No hace falta recargar.';
+                boton.textContent = 'Esperando conexión...';
+            }
+        });
+        FotitosPendientes.procesar();
     });
 </script>
 {% endblock %}
